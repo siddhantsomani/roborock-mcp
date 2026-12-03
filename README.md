@@ -139,7 +139,7 @@ ruff format --check .
 pytest
 ```
 
-CI runs those three checks on Python 3.11 and 3.12.
+CI runs those three checks on Python 3.11, 3.12, and 3.13.
 
 ## Publish
 
