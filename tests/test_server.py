@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import pytest
@@ -11,7 +10,6 @@ from mcp import Client
 
 from roborock_mcp.auth import MOCK_LOCAL_KEY, MOCK_LOGIN_CODE, MOCK_TOKEN
 from roborock_mcp.mock import MockVacuum, get_mock_backend, reset_mock_state
-from roborock_mcp.server import build_server
 from tests.helpers import as_error, as_payload, mcp_session
 
 EXPECTED_TOOLS = {
@@ -51,6 +49,12 @@ async def _login(client: Client, email: str = "reviewer@example.com") -> dict:
     assert completed["status"] == "logged_in"
     assert completed["mock"] is True
     return completed
+
+
+def _result_dump(result: object) -> str:
+    content = getattr(result, "content", None)
+    structured = getattr(result, "structured_content", None)
+    return json.dumps({"content": [getattr(block, "text", "") for block in content or []], "structured": structured})
 
 
 @mcp_session
@@ -122,18 +126,12 @@ async def test_session_file_is_private_and_tokens_stay_out_of_results(client: Cl
     combined: list[str] = []
     for name, arguments in calls:
         result = await client.call_tool(name, arguments)
-        combined.append(result_dump(result))
+        combined.append(_result_dump(result))
     text = "\n".join(combined)
     assert MOCK_TOKEN not in text
     assert MOCK_LOCAL_KEY not in text
     assert "local_key" not in text
     assert '"token"' not in text
-
-
-def result_dump(result: object) -> str:
-    content = getattr(result, "content", None)
-    structured = getattr(result, "structured_content", None)
-    return json.dumps({"content": [getattr(block, "text", "") for block in content or []], "structured": structured})
 
 
 @mcp_session
@@ -309,11 +307,3 @@ async def test_mock_mode_does_not_construct_a_live_client(client: Client, monkey
     payload = as_payload(await client.call_tool("list_devices", {}))
     assert payload["devices"][0]["name"] == "Roborock Qrevo S"
     as_payload(await client.call_tool("start_clean", {}))
-
-
-def test_entry_point_is_callable() -> None:
-    from roborock_mcp.server import main
-
-    assert callable(main)
-    assert os.environ.get("ROBOROCK_MOCK") in {None, "1"}
-    assert build_server().name == "roborock"

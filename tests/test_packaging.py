@@ -6,13 +6,17 @@ import json
 import os
 import shutil
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 from mcp import Client, StdioServerParameters
 
+import roborock_mcp
+from tests.helpers import ROOT
+
 
 def test_readme_covers_install_auth_mock_and_review() -> None:
-    readme = Path("README.md").read_text(encoding="utf-8")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "uvx --from git+https://github.com/siddhantsomani/roborock-mcp-server roborock-mcp-server" in readme
     assert "ROBOROCK_MOCK=1" in readme
     assert "424242" in readme
@@ -20,8 +24,13 @@ def test_readme_covers_install_auth_mock_and_review() -> None:
     assert "Grok Bot" in readme
 
 
+def test_one_version_everywhere() -> None:
+    plugin = json.loads((ROOT / ".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+    assert version("roborock-mcp-server") == roborock_mcp.__version__ == plugin["version"]
+
+
 def test_plugin_manifest_points_at_the_stdio_launch() -> None:
-    launch = json.loads(Path(".mcp.json").read_text(encoding="utf-8"))
+    launch = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
     server = launch["mcpServers"]["roborock"]
     assert server["command"] == "uvx"
     assert server["args"] == [
@@ -29,19 +38,19 @@ def test_plugin_manifest_points_at_the_stdio_launch() -> None:
         "git+https://github.com/siddhantsomani/roborock-mcp-server",
         "roborock-mcp-server",
     ]
-    assert json.loads(Path("mcp.json").read_text(encoding="utf-8")) == launch
+    assert json.loads((ROOT / "mcp.json").read_text(encoding="utf-8")) == launch
 
-    plugin = json.loads(Path(".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+    plugin = json.loads((ROOT / ".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
     assert plugin["name"] == "roborock"
     assert plugin["mcpServers"] == ".mcp.json"
     assert plugin["logo"] == "assets/logo.svg"
 
-    skill = Path("skills/roborock/SKILL.md").read_text(encoding="utf-8")
+    skill = (ROOT / "skills/roborock/SKILL.md").read_text(encoding="utf-8")
     assert "424242" in skill
     assert "Confirm with the user before" in skill
     assert "local_key" in skill
 
-    logo = Path("assets/logo.svg").read_text(encoding="utf-8")
+    logo = (ROOT / "assets/logo.svg").read_text(encoding="utf-8")
     assert 'viewBox="0 0 512 512"' in logo
     assert 'width="512"' in logo
     assert 'height="512"' in logo

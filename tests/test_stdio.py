@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -9,16 +10,15 @@ from pathlib import Path
 from mcp import Client, StdioServerParameters
 
 from roborock_mcp.auth import MOCK_LOCAL_KEY, MOCK_LOGIN_CODE, MOCK_TOKEN
-from tests.helpers import as_payload
+from tests.helpers import ROOT, as_payload
 
 
 async def test_stdio_initialize_list_and_call(tmp_path: Path) -> None:
     session = tmp_path / "session.json"
-    src = str(Path("src").resolve())
     env = {
         "ROBOROCK_MOCK": "1",
         "ROBOROCK_SESSION_PATH": str(session),
-        "PYTHONPATH": src + os.pathsep + os.environ.get("PYTHONPATH", ""),
+        "PYTHONPATH": str(ROOT / "src") + os.pathsep + os.environ.get("PYTHONPATH", ""),
     }
     params = StdioServerParameters(
         command=sys.executable,
@@ -44,7 +44,7 @@ async def test_stdio_initialize_list_and_call(tmp_path: Path) -> None:
             )
         )
         assert completed["mock"] is True
-        assert MOCK_TOKEN not in json_text(completed)
+        assert MOCK_TOKEN not in json.dumps(completed)
 
         devices = as_payload(await client.call_tool("list_devices", {}))
         assert devices["devices"][0]["name"] == "Roborock Qrevo S"
@@ -75,9 +75,3 @@ async def test_stdio_initialize_list_and_call(tmp_path: Path) -> None:
     stored = session.read_text(encoding="utf-8")
     assert MOCK_TOKEN in stored
     assert MOCK_LOCAL_KEY in stored
-
-
-def json_text(payload: dict) -> str:
-    import json
-
-    return json.dumps(payload)
