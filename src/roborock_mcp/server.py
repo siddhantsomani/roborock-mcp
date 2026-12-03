@@ -1,12 +1,8 @@
-"""stdio MCP server for Roborock vacuums.
-
-The official MCP Python SDK renamed FastMCP to MCPServer in mcp 2.x. This module
-keeps the FastMCP name as an alias so the entry point still reads as FastMCP.
-"""
+"""stdio MCP server for Roborock vacuums."""
 
 from __future__ import annotations
 
-from mcp.server import MCPServer as FastMCP
+from mcp.server import MCPServer
 
 from roborock_mcp import __version__
 from roborock_mcp.redact import install_log_safety
@@ -22,14 +18,10 @@ _INSTRUCTIONS = (
 )
 
 
-def build_server() -> FastMCP:
+def build_server() -> MCPServer:
     """Create the Roborock MCP server without starting a transport."""
     install_log_safety()
-    server = FastMCP(
-        "roborock",
-        instructions=_INSTRUCTIONS,
-        version=__version__,
-    )
+    server = MCPServer("roborock", instructions=_INSTRUCTIONS, version=__version__)
     register_tools(server)
     return server
 
