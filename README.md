@@ -9,13 +9,13 @@ The distribution name is `roborock-mcp-server`. An unrelated package already pub
 ## Install
 
 ```bash
-uvx --from git+https://github.com/siddhantsomani/roborock-mcp-server roborock-mcp-server
+uvx --from git+https://github.com/siddhantsomani/roborock-mcp roborock-mcp-server
 ```
 
 or:
 
 ```bash
-pip install git+https://github.com/siddhantsomani/roborock-mcp-server
+pip install git+https://github.com/siddhantsomani/roborock-mcp
 ```
 
 Both expose the `roborock-mcp-server` command. Installing from that git URL keeps `uvx` and `pip` off the unrelated `roborock-mcp` package.
@@ -26,9 +26,9 @@ From a checkout:
 uvx --from . roborock-mcp-server
 ```
 
-## Connect to Grok Bot or Cursor
+## Connect to Cursor
 
-This repo is a plugin. `.cursor-plugin/plugin.json` points at [`.mcp.json`](.mcp.json), which launches the server with `uvx --from git+https://github.com/siddhantsomani/roborock-mcp-server roborock-mcp-server`. [`mcp.json`](mcp.json) is the same config for hosts that look for that filename.
+This repo is a Cursor plugin. Cursor reads [`mcp.json`](mcp.json) at the plugin root and starts the local stdio server with `uvx --from git+https://github.com/siddhantsomani/roborock-mcp roborock-mcp-server`. That git URL is the install source until version 0.1.0 is on PyPI. [`.mcp.json`](.mcp.json) is unchanged for other hosts.
 
 To add the server by hand:
 
@@ -39,7 +39,7 @@ To add the server by hand:
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/siddhantsomani/roborock-mcp-server",
+        "git+https://github.com/siddhantsomani/roborock-mcp",
         "roborock-mcp-server"
       ]
     }
@@ -72,6 +72,10 @@ Roborock sends a 6-digit code to the account email.
 The session is written to `~/.roborock-mcp/session.json`, or to `ROBOROCK_SESSION_PATH`, with file mode `0600`. The directory is mode `0700`. Tool results and logs do not include the session token or `local_key`.
 
 When the account has one vacuum, omit `device_id`. When it has several, the tool lists them and asks for `device_id`.
+
+## Privacy & Data Handling
+
+The server runs locally on your machine. It stores credentials only in `~/.roborock-mcp/session.json` (file mode `0600`), or in the path set by `ROBOROCK_SESSION_PATH`. It communicates only with Roborock's API. It collects no telemetry and sends no data to third parties.
 
 ## Tools
 
@@ -106,6 +110,8 @@ Auth still uses the two login tools. The mock code is **`424242`**. Any well-for
 `ROBOROCK_MOCK_DEVICES=2` adds a Roborock S4 Max (`s4-max-002`) with no mop and no auto-empty dock, so multi-vacuum selection and unsupported dock features can be exercised.
 
 ## Marketplace reviewers
+
+Cursor Marketplace reviewers can verify every tool without a real vacuum. Set `ROBOROCK_MOCK=1` and sign in with login code `424242`.
 
 1. Launch with `ROBOROCK_MOCK=1` (and leave the network unused).
 2. Call `roborock_request_login_code` with any email, for example `reviewer@example.com`.
