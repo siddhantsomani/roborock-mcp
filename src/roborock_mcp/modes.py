@@ -118,6 +118,11 @@ def _key(value: str) -> str:
     return value.strip().lower().replace("-", "_").replace(" ", "_")
 
 
+def mode_given(value: str | int | None) -> bool:
+    """Whether an optional fan or mop argument was actually supplied."""
+    return value is not None and bool(str(value).strip())
+
+
 def parse_fan_power(value: str | int) -> tuple[str, int]:
     """Return ``(name, code)`` for a fan power name or numeric code."""
     if isinstance(value, int) or (isinstance(value, str) and value.strip().isdigit()):

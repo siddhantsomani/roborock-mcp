@@ -7,14 +7,21 @@ and marketplace reviewers can walk a clean, pause, dock, and room clean.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from roborock_mcp.errors import RoborockMcpError, unsupported_feature, unsupported_protocol
-from roborock_mcp.modes import parse_fan_power, parse_mop_mode
-from roborock_mcp.present import status_payload
-from roborock_mcp.selection import DeviceRef, RoomRef, pick_device, resolve_rooms
+from roborock_mcp.modes import mode_given, parse_fan_power, parse_mop_mode
+from roborock_mcp.present import (
+    action_result,
+    clean_record,
+    clean_summary_payload,
+    consumable_life,
+    device_listing_payload,
+    room_clean_result,
+    status_payload,
+)
+from roborock_mcp.selection import DeviceRef, RoomRef, check_repeat, pick_device, resolve_rooms
 
 # Roborock recommended lifetimes, in hours (python-roborock const, converted).
 FILTER_HOURS = 150
@@ -26,14 +33,8 @@ _STATUS_STEP_SECONDS = 120
 _STATUS_STEP_M2 = 4.0
 
 
-def _hours(used_hours: float, lifetime_hours: int) -> dict[str, float]:
-    remaining = max(lifetime_hours - used_hours, 0.0)
-    percent = round(100.0 * remaining / lifetime_hours, 1)
-    return {
-        "used_hours": round(used_hours, 1),
-        "remaining_hours": round(remaining, 1),
-        "remaining_percent": percent,
-    }
+def _life(used_hours: float, lifetime_hours: int) -> dict[str, float] | None:
+    return consumable_life(used_hours * 3600, lifetime_hours * 3600)
 
 
 @dataclass
@@ -44,13 +45,12 @@ class _Record:
     complete: bool
 
     def as_dict(self) -> dict[str, Any]:
-        started = datetime.fromtimestamp(self.begin, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        return {
-            "started_at": started,
-            "duration_seconds": self.duration_seconds,
-            "area_m2": self.area_m2,
-            "complete": self.complete,
-        }
+        return clean_record(
+            begin=self.begin,
+            duration_seconds=self.duration_seconds,
+            area_m2=self.area_m2,
+            complete=self.complete,
+        )
 
 
 @dataclass
@@ -89,8 +89,8 @@ class MockVacuum:
 
     def reference(self) -> DeviceRef:
         return DeviceRef(
-            device_id=self.device_id,
             name=self.name,
+            device_id=self.device_id,
             model=self.model,
             online=self.online,
             protocol=self.protocol,
@@ -100,8 +100,8 @@ class MockVacuum:
         if self.protocol != "v1":
             raise unsupported_protocol(self.name, self.protocol, self.model)
 
-    def _room_refs(self) -> list[RoomRef]:
-        return list(self.rooms)
+    def _result(self, status: str, message: str, **details: Any) -> dict[str, Any]:
+        return action_result(status, self.name, self.device_id, message, **details)
 
     def _record_job(self, *, complete: bool) -> None:
         if self._job is None:
@@ -168,7 +168,7 @@ class MockVacuum:
         return {
             "name": self.name,
             "device_id": self.device_id,
-            "rooms": [{"name": room.name, "segment_id": room.segment_id} for room in self.rooms],
+            "rooms": [asdict(room) for room in self.rooms],
         }
 
     def _begin_clean(self, job: str, rooms: list[RoomRef] | None, repeat: int) -> None:
@@ -201,78 +201,41 @@ class MockVacuum:
 
     def start_clean(self, fan_power: str | int | None, mop_mode: str | int | None) -> dict[str, Any]:
         self._require_controllable()
-        fan_name: str | None = None
-        if fan_power is not None and str(fan_power).strip():
-            fan_name, _code = parse_fan_power(fan_power)
-        mop_change: tuple[str, str] | None = None
-        if mop_mode is not None and str(mop_mode).strip():
-            name, _code, kind = parse_mop_mode(mop_mode)
-            if not self.supports_mop:
-                raise unsupported_feature(
-                    "Setting a mop mode",
-                    self.name,
-                    self.model,
-                    "This model does not have a mop or water box.",
-                )
-            mop_change = (name, kind)
+        # Validate both settings before the clean starts, so a bad value changes nothing.
+        fan_name = parse_fan_power(fan_power)[0] if mode_given(fan_power) else None
+        mop_change = self._parse_mop(mop_mode) if mode_given(mop_mode) else None
         self._begin_clean("full", None, 1)
         if fan_name is not None:
             self.fan_power = fan_name
         if mop_change is not None:
-            name, kind = mop_change
-            if kind == "water":
-                self.water_mode = name
-            else:
-                self.mop_route = name
-        return {
-            "status": "cleaning",
-            "name": self.name,
-            "device_id": self.device_id,
-            "fan_power": self.fan_power,
-            "mop_mode": self.water_mode or self.mop_route,
-            "message": f"Started a full clean on {self.name}.",
-        }
+            self._set_mop(*mop_change)
+        return self._result(
+            "cleaning",
+            f"Started a full clean on {self.name}.",
+            fan_power=self.fan_power,
+            mop_mode=self.water_mode or self.mop_route,
+        )
 
     def clean_rooms(self, rooms: list[str | int], repeat: int) -> dict[str, Any]:
         self._require_controllable()
-        if repeat < 1 or repeat > 3:
-            raise RoborockMcpError("repeat must be between 1 and 3.")
-        chosen = resolve_rooms(self._room_refs(), rooms)
+        check_repeat(repeat)
+        chosen = resolve_rooms(self.rooms, rooms)
         self._begin_clean("rooms", chosen, repeat)
-        names = ", ".join(room.name for room in chosen)
-        passes = "1 pass" if repeat == 1 else f"{repeat} passes"
-        return {
-            "status": "cleaning",
-            "name": self.name,
-            "device_id": self.device_id,
-            "rooms": [{"name": room.name, "segment_id": room.segment_id} for room in chosen],
-            "repeat": repeat,
-            "message": f"Cleaning {names} on {self.name}, {passes}.",
-        }
+        return room_clean_result(self.name, self.device_id, chosen, repeat)
 
     def pause_clean(self) -> dict[str, Any]:
         self._require_controllable()
         if self.state != "cleaning":
             raise RoborockMcpError(f"{self.name} is {self.state}, so there is nothing to pause.")
         self.state = "paused"
-        return {
-            "status": "paused",
-            "name": self.name,
-            "device_id": self.device_id,
-            "message": f"Paused {self.name}.",
-        }
+        return self._result("paused", f"Paused {self.name}.")
 
     def resume_clean(self) -> dict[str, Any]:
         self._require_controllable()
         if self.state != "paused":
             raise RoborockMcpError(f"{self.name} is {self.state}, not paused, so it cannot resume.")
         self.state = "cleaning"
-        return {
-            "status": "cleaning",
-            "name": self.name,
-            "device_id": self.device_id,
-            "message": f"Resumed cleaning on {self.name}.",
-        }
+        return self._result("cleaning", f"Resumed cleaning on {self.name}.")
 
     def stop_clean(self) -> dict[str, Any]:
         self._require_controllable()
@@ -280,48 +243,23 @@ class MockVacuum:
             raise RoborockMcpError(f"{self.name} is {self.state}, so there is no clean to stop.")
         self._record_job(complete=False)
         self.state = "idle"
-        return {
-            "status": "idle",
-            "name": self.name,
-            "device_id": self.device_id,
-            "message": f"Stopped {self.name}. It is idle off the dock.",
-        }
+        return self._result("idle", f"Stopped {self.name}. It is idle off the dock.")
 
     def return_to_dock(self) -> dict[str, Any]:
         self._require_controllable()
         if self.state in {"charging", "docked"}:
-            return {
-                "status": self.state,
-                "name": self.name,
-                "device_id": self.device_id,
-                "message": f"{self.name} is already at the dock.",
-            }
+            return self._result(self.state, f"{self.name} is already at the dock.")
         if self.state == "returning":
-            return {
-                "status": "returning",
-                "name": self.name,
-                "device_id": self.device_id,
-                "message": f"{self.name} is already returning to the dock.",
-            }
+            return self._result("returning", f"{self.name} is already returning to the dock.")
         self._record_job(complete=False)
         self.state = "returning"
         self._return_ticks = 0
-        return {
-            "status": "returning",
-            "name": self.name,
-            "device_id": self.device_id,
-            "message": f"{self.name} is returning to the dock.",
-        }
+        return self._result("returning", f"{self.name} is returning to the dock.")
 
     def find_me(self) -> dict[str, Any]:
         self._require_controllable()
         self.locator_playing = True
-        return {
-            "status": "playing",
-            "name": self.name,
-            "device_id": self.device_id,
-            "message": f"Playing the locator sound on {self.name}.",
-        }
+        return self._result("playing", f"Playing the locator sound on {self.name}.")
 
     def empty_dustbin(self) -> dict[str, Any]:
         self._require_controllable()
@@ -336,12 +274,7 @@ class MockVacuum:
             raise RoborockMcpError(f"{self.name} is {self.state}. Return it to the dock before emptying the dustbin.")
         self.dust_collection_count += 1
         self.state = "emptying"
-        return {
-            "status": "emptying",
-            "name": self.name,
-            "device_id": self.device_id,
-            "message": f"Emptying the dustbin on {self.name}.",
-        }
+        return self._result("emptying", f"Emptying the dustbin on {self.name}.")
 
     def wash_mop(self) -> dict[str, Any]:
         self._require_controllable()
@@ -355,12 +288,7 @@ class MockVacuum:
         if self.state not in {"charging", "docked"}:
             raise RoborockMcpError(f"{self.name} is {self.state}. Return it to the dock before washing the mop.")
         self.state = "washing"
-        return {
-            "status": "washing",
-            "name": self.name,
-            "device_id": self.device_id,
-            "message": f"Washing the mop on {self.name}.",
-        }
+        return self._result("washing", f"Washing the mop on {self.name}.")
 
     def consumables(self) -> dict[str, Any]:
         self._require_controllable()
@@ -368,40 +296,32 @@ class MockVacuum:
             "name": self.name,
             "device_id": self.device_id,
             "consumables": {
-                "filter": _hours(self.filter_used_hours, FILTER_HOURS),
-                "main_brush": _hours(self.main_brush_used_hours, MAIN_BRUSH_HOURS),
-                "side_brush": _hours(self.side_brush_used_hours, SIDE_BRUSH_HOURS),
-                "sensors": _hours(self.sensor_used_hours, SENSOR_HOURS),
+                "filter": _life(self.filter_used_hours, FILTER_HOURS),
+                "main_brush": _life(self.main_brush_used_hours, MAIN_BRUSH_HOURS),
+                "side_brush": _life(self.side_brush_used_hours, SIDE_BRUSH_HOURS),
+                "sensors": _life(self.sensor_used_hours, SENSOR_HOURS),
             },
         }
 
     def clean_summary(self) -> dict[str, Any]:
         self._require_controllable()
-        hours = round(self.total_duration_seconds / 3600, 1)
-        return {
-            "name": self.name,
-            "device_id": self.device_id,
-            "total_cleans": self.total_cleans,
-            "total_area_m2": round(self.total_area_m2, 1),
-            "total_duration_seconds": self.total_duration_seconds,
-            "total_duration_hours": hours,
-            "dust_collection_count": self.dust_collection_count,
-            "recent_records": [record.as_dict() for record in self.records[:5]],
-        }
+        return clean_summary_payload(
+            name=self.name,
+            device_id=self.device_id,
+            total_cleans=self.total_cleans,
+            total_area_m2=round(self.total_area_m2, 1),
+            total_duration_seconds=self.total_duration_seconds,
+            dust_collection_count=self.dust_collection_count,
+            recent_records=[record.as_dict() for record in self.records[:5]],
+        )
 
     def set_fan_power(self, fan_power: str | int) -> dict[str, Any]:
         self._require_controllable()
         name, _code = parse_fan_power(fan_power)
         self.fan_power = name
-        return {
-            "status": "ok",
-            "name": self.name,
-            "device_id": self.device_id,
-            "fan_power": name,
-            "message": f"Set the fan on {self.name} to {name}.",
-        }
+        return self._result("ok", f"Set the fan on {self.name} to {name}.", fan_power=name)
 
-    def _apply_mop(self, mop_mode: str | int) -> tuple[str, str]:
+    def _parse_mop(self, mop_mode: str | int) -> tuple[str, str]:
         if not self.supports_mop:
             raise unsupported_feature(
                 "Setting a mop mode",
@@ -410,25 +330,26 @@ class MockVacuum:
                 "This model does not have a mop or water box.",
             )
         name, _code, kind = parse_mop_mode(mop_mode)
+        return name, kind
+
+    def _set_mop(self, name: str, kind: str) -> None:
         if kind == "water":
             self.water_mode = name
         else:
             self.mop_route = name
-        return name, kind
 
     def set_mop_mode(self, mop_mode: str | int) -> dict[str, Any]:
         self._require_controllable()
-        name, kind = self._apply_mop(mop_mode)
+        name, kind = self._parse_mop(mop_mode)
+        self._set_mop(name, kind)
         label = "water intensity" if kind == "water" else "mop route"
-        return {
-            "status": "ok",
-            "name": self.name,
-            "device_id": self.device_id,
-            "mop_mode": self.water_mode or self.mop_route,
-            "water_mode": self.water_mode,
-            "mop_route": self.mop_route,
-            "message": f"Set the {label} on {self.name} to {name}.",
-        }
+        return self._result(
+            "ok",
+            f"Set the {label} on {self.name} to {name}.",
+            mop_mode=name,
+            water_mode=self.water_mode,
+            mop_route=self.mop_route,
+        )
 
 
 def _history() -> list[_Record]:
@@ -490,23 +411,10 @@ class MockBackend:
 
     def _pick(self, device_id: str | None) -> MockVacuum:
         chosen = pick_device([device.reference() for device in self._devices], device_id)
-        for device in self._devices:
-            if device.device_id == chosen.device_id:
-                return device
-        raise RoborockMcpError(f"No vacuum with device_id {chosen.device_id}.")
+        return next(device for device in self._devices if device.device_id == chosen.device_id)
 
     async def list_devices(self) -> dict[str, Any]:
-        devices = [
-            {
-                "name": device.name,
-                "device_id": device.device_id,
-                "model": device.model,
-                "online": device.online,
-                "protocol": device.protocol,
-            }
-            for device in self._devices
-        ]
-        return {"count": len(devices), "devices": devices}
+        return device_listing_payload([device.reference() for device in self._devices])
 
     async def get_status(self, device_id: str | None) -> dict[str, Any]:
         return self._pick(device_id).status()
@@ -567,20 +475,18 @@ class MockBackend:
 _backend: MockBackend | None = None
 
 
-def _device_count() -> int:
-    raw = os.environ.get("ROBOROCK_MOCK_DEVICES", "1").strip()
+def _wants_second_device() -> bool:
     try:
-        count = int(raw)
+        return int(os.environ.get("ROBOROCK_MOCK_DEVICES", "1")) >= 2
     except ValueError:
-        count = 1
-    return 2 if count >= 2 else 1
+        return False
 
 
 def reset_mock_state() -> MockBackend:
     """Rebuild the simulated home from the current environment."""
     global _backend
     devices = [qrevo_s()]
-    if _device_count() >= 2:
+    if _wants_second_device():
         devices.append(s4_max())
     _backend = MockBackend(devices)
     return _backend

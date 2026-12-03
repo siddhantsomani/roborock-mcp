@@ -10,8 +10,8 @@ from roborock_mcp.errors import RoborockMcpError
 
 @dataclass(frozen=True)
 class DeviceRef:
-    device_id: str
     name: str
+    device_id: str
     model: str
     online: bool | None
     protocol: str
@@ -44,6 +44,11 @@ def pick_device(devices: Sequence[DeviceRef], device_id: str | None) -> DeviceRe
     if len(devices) == 1:
         return devices[0]
     raise RoborockMcpError("This account has more than one vacuum. Pass device_id. " + device_listing(devices))
+
+
+def check_repeat(repeat: int) -> None:
+    if not 1 <= repeat <= 3:
+        raise RoborockMcpError("repeat must be between 1 and 3.")
 
 
 def coerce_rooms(rooms: list[str | int] | str | int) -> list[str | int]:
