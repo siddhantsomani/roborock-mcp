@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from dataclasses import asdict
 from typing import Any
 
-from roborock import RoborockCommand
+from roborock import RoborockCommand, get_dock_state
 from roborock.const import (
     FILTER_REPLACE_TIME,
     MAIN_BRUSH_REPLACE_TIME,
@@ -95,22 +95,51 @@ def _result(device: Any, status: str, message: str, **details: Any) -> dict[str,
     return action_result(status, device.name, device.duid, message, **details)
 
 
-def _error_text(status: Any) -> str | None:
-    code = getattr(status, "error_code", None)
-    if code is None:
+def _enum_text(value: Any) -> str | None:
+    """Readable label for a python-roborock enum. Raw integers are left unnamed."""
+    if value is None or isinstance(value, bool):
         return None
-    name = getattr(code, "display_name", None) or getattr(code, "name", None)
+    if isinstance(value, int) and not hasattr(value, "display_name"):
+        return None
+    name = getattr(value, "display_name", None)
+    if name is None:
+        raw = getattr(value, "value", None)
+        name = raw if isinstance(raw, str) else None
     if name is None:
         return None
     text = str(name).replace("_", " ").strip()
-    if text in {"none", "unknown", ""}:
+    return text or None
+
+
+def _named(value: Any, *, ignore: frozenset[str]) -> str | None:
+    text = _enum_text(value)
+    if text is None or text in ignore:
         return None
-    try:
-        if int(code) in {0, -1}:
-            return None
-    except (TypeError, ValueError):
-        pass
     return text
+
+
+def _error_text(status: Any) -> str | None:
+    return _named(getattr(status, "error_code", None), ignore=frozenset({"none", "unknown"}))
+
+
+def _dock_report(status: Any, battery: int | None) -> tuple[str | None, bool | None]:
+    """Library dock state, and whether the battery is actively charging.
+
+    ``StatusTrait.dock_state`` already applies off-peak charging. When that
+    property is missing, fall back to ``get_dock_state`` from the state code.
+    """
+    dock = getattr(status, "dock_state", None)
+    if dock is None and getattr(status, "state", None) is not None:
+        dock = get_dock_state(
+            state=status.state,
+            battery=battery,
+            charge_status=getattr(status, "charge_status", None),
+            is_supported_valley_electricity=False,
+        )
+    text = _named(dock, ignore=frozenset({"unknown"}))
+    if text is None:
+        return None, None
+    return text, text == "charging"
 
 
 def _optional_name(reader: Callable[[], Any]) -> str | None:
@@ -211,6 +240,9 @@ class LiveBackend:
             error = "The vacuum reported an error."
         water = _optional_name(lambda: status.water_mode_name) or water_name_for_code(status.water_box_mode)
         route = _optional_name(lambda: status.mop_route_name) or route_name_for_code(status.mop_mode)
+        dock, charging = _dock_report(status, battery)
+        # Water-box labels come from the library enums on StatusV2. The raw
+        # water_box_status integer is not named there, so it is not translated.
         return status_payload(
             name=device.name,
             device_id=device.duid,
@@ -226,6 +258,11 @@ class LiveBackend:
             mop_route=route,
             clean_area_m2=status.square_meter_clean_area,
             clean_time_seconds=status.clean_time if isinstance(status.clean_time, int) else None,
+            dock=dock,
+            charging=charging,
+            clear_water_box=_named(getattr(status, "clear_water_box_status", None), ignore=frozenset()),
+            dirty_water_box=_named(getattr(status, "dirty_water_box_status", None), ignore=frozenset()),
+            dock_error=_named(getattr(status, "dock_error_status", None), ignore=frozenset({"ok", "unknown", "none"})),
         )
 
     async def get_rooms(self, device_id: str | None) -> dict[str, Any]:

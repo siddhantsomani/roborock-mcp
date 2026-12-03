@@ -70,6 +70,9 @@ class MockVacuum:
     fan_power: str = "balanced"
     water_mode: str | None = "medium"
     mop_route: str | None = "standard"
+    clear_water_box: str | None = "okay"
+    dirty_water_box: str | None = "okay"
+    dock_error: str | None = None
     clean_area_m2: float = 0.0
     clean_time_seconds: int = 0
     total_cleans: int = 128
@@ -140,12 +143,26 @@ class MockVacuum:
         elif self.state in {"emptying", "washing"}:
             self.state = "docked" if self.battery >= 100 else "charging"
 
+    def _dock_view(self) -> tuple[str, bool]:
+        """Same dock names ``get_dock_state`` returns for this simplified state."""
+        if self.state == "emptying":
+            return "dusting", False
+        if self.state == "returning":
+            return "returning", False
+        if self.state == "docked" or (self.state == "charging" and self.battery >= 100):
+            return "full", False
+        if self.state == "charging":
+            return "charging", True
+        return "idle", False
+
     def status(self) -> dict[str, Any]:
         self._require_controllable()
         if self.state == "cleaning":
             self._advance_clean()
         else:
             self._settle_transient()
+        dock, charging = self._dock_view()
+        has_water_box = self.supports_mop
         return status_payload(
             name=self.name,
             device_id=self.device_id,
@@ -161,6 +178,11 @@ class MockVacuum:
             mop_route=self.mop_route,
             clean_area_m2=self.clean_area_m2,
             clean_time_seconds=self.clean_time_seconds,
+            dock=dock,
+            charging=charging,
+            clear_water_box=self.clear_water_box if has_water_box else None,
+            dirty_water_box=self.dirty_water_box if has_water_box else None,
+            dock_error=self.dock_error,
         )
 
     def rooms_payload(self) -> dict[str, Any]:
@@ -386,6 +408,8 @@ def s4_max() -> MockVacuum:
         supports_wash=False,
         water_mode=None,
         mop_route=None,
+        clear_water_box=None,
+        dirty_water_box=None,
         battery=100,
         state="docked",
         rooms=[

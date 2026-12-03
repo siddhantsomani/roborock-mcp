@@ -6,7 +6,16 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from roborock import RoborockCommand
+from roborock import (
+    ClearWaterBoxStatus,
+    DirtyWaterBoxStatus,
+    RoborockChargeStatus,
+    RoborockCommand,
+    RoborockDockErrorCode,
+    RoborockDockState,
+    RoborockErrorCode,
+    RoborockStateCode,
+)
 from roborock.exceptions import RoborockException
 
 from roborock_mcp import devices
@@ -72,15 +81,22 @@ def _props(**overrides: Any) -> SimpleNamespace:
         status=FakeTrait(
             battery=100,
             state_name="charging",
+            state=RoborockStateCode.charging,
+            charge_status=RoborockChargeStatus.charging,
             error_code=None,
             fan_speed_name="balanced",
             fan_power=102,
             water_mode_name=None,
             water_box_mode=203,
+            water_box_status=1,
+            water_box_carriage_status=1,
             mop_route_name="standard",
             mop_mode=300,
             square_meter_clean_area=0.0,
             clean_time=0,
+            clear_water_box_status=ClearWaterBoxStatus.okay,
+            dirty_water_box_status=DirtyWaterBoxStatus.okay,
+            dock_error_status=RoborockDockErrorCode.ok,
         ),
         rooms=FakeTrait(
             rooms=[SimpleNamespace(name="Kitchen", segment_id=16), SimpleNamespace(name="Hallway", segment_id=19)]
@@ -175,10 +191,15 @@ async def test_status_and_listing_come_from_the_device(home) -> None:
     status = await backend.get_status(None)
     assert status["state"] == "docked"
     assert status["battery"] == 100
+    assert status["dock"] == "full"
+    assert status["charging"] is False
     assert status["fan_power"] == "balanced"
     assert status["water_mode"] == "high"
     assert status["mop_route"] == "standard"
+    assert status["clear_water_box"] == "okay"
+    assert status["dirty_water_box"] == "okay"
     assert status["error"] is None
+    assert status["dock_error"] is None
     assert props.status.refreshes == 1
 
     rooms = await backend.get_rooms(None)
@@ -188,6 +209,79 @@ async def test_status_and_listing_come_from_the_device(home) -> None:
     assert consumables["filter"] == {"used_hours": 15.0, "remaining_hours": 135.0, "remaining_percent": 90.0}
     assert consumables["sensors"]["remaining_percent"] == 0.0
     assert consumables["side_brush"] is None
+
+
+async def test_status_names_dock_water_box_and_library_errors(home) -> None:
+    props = _props()
+    status = props.status
+    status.battery = 64
+    status.state_name = "charging"
+    status.state = RoborockStateCode.charging
+    status.charge_status = RoborockChargeStatus.charging
+    status.clear_water_box_status = ClearWaterBoxStatus.out_of_water
+    status.dirty_water_box_status = DirtyWaterBoxStatus.full_not_installed
+    status.dock_error_status = RoborockDockErrorCode.water_empty
+    status.error_code = RoborockErrorCode.none
+    backend = await home(_device(props=props))
+
+    payload = await backend.get_status(None)
+    assert payload["state"] == "charging"
+    assert payload["dock"] == "charging"
+    assert payload["charging"] is True
+    assert payload["clear_water_box"] == "out of water"
+    assert payload["dirty_water_box"] == "full not installed"
+    assert payload["dock_error"] == "water empty"
+    assert payload["error"] is None
+    # The raw water-box integers are not a library enum, so they are not renamed.
+    assert payload["clear_water_box"] != "installed"
+    assert "water empty" in payload["summary"]
+    assert "out of water" in payload["summary"]
+    assert "full not installed" in payload["summary"]
+
+    status.battery = 100
+    payload = await backend.get_status(None)
+    assert payload["state"] == "docked"
+    assert payload["dock"] == "full"
+    assert payload["charging"] is False
+
+    status.battery = 40
+    status.dock_state = RoborockDockState.off_peak_waiting
+    payload = await backend.get_status(None)
+    assert payload["state"] == "charging"
+    assert payload["dock"] == "off peak waiting"
+    assert payload["charging"] is False
+    assert "off-peak" in payload["summary"]
+
+    del status.dock_state
+    status.state_name = "emptying_the_bin"
+    status.state = RoborockStateCode.emptying_the_bin
+    payload = await backend.get_status(None)
+    assert payload["state"] == "emptying"
+    assert payload["dock"] == "dusting"
+    assert payload["charging"] is False
+
+    status.state_name = "error"
+    status.state = RoborockStateCode.error
+    status.error_code = RoborockErrorCode.bumper_stuck
+    status.dock_error_status = RoborockDockErrorCode.ok
+    status.clear_water_box_status = ClearWaterBoxStatus.okay
+    status.dirty_water_box_status = DirtyWaterBoxStatus.okay
+    payload = await backend.get_status(None)
+    assert payload["state"] == "error"
+    assert payload["error"] == "bumper stuck"
+    assert payload["dock"] == "idle"
+    assert payload["dock_error"] is None
+    assert "bumper stuck" in payload["summary"]
+
+    status.error_code = RoborockErrorCode(4242)
+    status.dock_error_status = RoborockDockErrorCode(4242)
+    status.state_name = "charging"
+    status.state = RoborockStateCode.charging
+    status.battery = 50
+    payload = await backend.get_status(None)
+    assert payload["error"] is None
+    assert payload["dock_error"] is None
+    assert "4242" not in payload["summary"]
 
 
 async def test_commands_reach_the_vacuum_in_order(home) -> None:
