@@ -78,6 +78,29 @@ def clean_summary_payload(
     }
 
 
+def _hardware_note(
+    *,
+    dock: str | None,
+    clear_water_box: str | None,
+    dirty_water_box: str | None,
+    dock_error: str | None,
+) -> str:
+    """One sentence for dock and water-box conditions that the state name hides."""
+    notes: list[str] = []
+    if dock == "off peak waiting":
+        notes.append("charging is paused until off-peak hours")
+    if dock_error:
+        notes.append(f"dock reports {dock_error}")
+    if clear_water_box and clear_water_box != "okay":
+        notes.append(f"clean water box is {clear_water_box}")
+    if dirty_water_box and dirty_water_box != "okay":
+        notes.append(f"dirty water box is {dirty_water_box}")
+    if not notes:
+        return ""
+    sentence = "; ".join(notes)
+    return " " + sentence[0].upper() + sentence[1:] + "."
+
+
 def status_summary(
     *,
     name: str,
@@ -88,11 +111,21 @@ def status_summary(
     error: str | None,
     clean_area_m2: float | None,
     clean_time_seconds: int | None,
+    dock: str | None = None,
+    clear_water_box: str | None = None,
+    dirty_water_box: str | None = None,
+    dock_error: str | None = None,
 ) -> str:
     battery_text = f"{battery}%" if battery is not None else "unknown battery"
+    note = _hardware_note(
+        dock=dock,
+        clear_water_box=clear_water_box,
+        dirty_water_box=dirty_water_box,
+        dock_error=dock_error,
+    )
     if state == "error":
         detail = error or "the vacuum reported an error"
-        return f"{name} is in an error state ({detail}). Battery {battery_text}."
+        return f"{name} is in an error state ({detail}). Battery {battery_text}.{note}"
     extras: list[str] = []
     if fan_power:
         extras.append(f"fan {fan_power}")
@@ -103,7 +136,7 @@ def status_summary(
     if state in {"cleaning", "paused"} and clean_area_m2 is not None and clean_time_seconds is not None:
         minutes = clean_time_seconds // 60
         progress = f" Current clean {clean_area_m2:g} m², {minutes} min."
-    return f"{name} is {state} at {battery_text} battery{extra}.{progress}"
+    return f"{name} is {state} at {battery_text} battery{extra}.{progress}{note}"
 
 
 def status_payload(
@@ -122,6 +155,11 @@ def status_payload(
     mop_route: str | None,
     clean_area_m2: float | None,
     clean_time_seconds: int | None,
+    dock: str | None = None,
+    charging: bool | None = None,
+    clear_water_box: str | None = None,
+    dirty_water_box: str | None = None,
+    dock_error: str | None = None,
 ) -> dict[str, Any]:
     return {
         "name": name,
@@ -132,10 +170,15 @@ def status_payload(
         "battery": battery,
         "state": state,
         "error": error,
+        "dock": dock,
+        "charging": charging,
+        "dock_error": dock_error,
         "fan_power": fan_power,
         "mop_mode": mop_mode,
         "water_mode": water_mode,
         "mop_route": mop_route,
+        "clear_water_box": clear_water_box,
+        "dirty_water_box": dirty_water_box,
         "clean_area_m2": clean_area_m2,
         "clean_time_seconds": clean_time_seconds,
         "summary": status_summary(
@@ -147,5 +190,9 @@ def status_payload(
             error=error,
             clean_area_m2=clean_area_m2,
             clean_time_seconds=clean_time_seconds,
+            dock=dock,
+            clear_water_box=clear_water_box,
+            dirty_water_box=dirty_water_box,
+            dock_error=dock_error,
         ),
     }

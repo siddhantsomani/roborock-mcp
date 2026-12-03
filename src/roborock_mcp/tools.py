@@ -78,10 +78,14 @@ def register_tools(server: MCPServer) -> None:
 
     @_install(server)
     async def get_status(device_id: str | None = None) -> dict[str, Any]:
-        """Read battery, state, error, fan, mop mode, and the current clean area and time.
+        """Read battery, state, dock, charging, water boxes, mop mode, and any error.
 
         device_id is optional when the account has exactly one vacuum.
         State is one of charging, cleaning, paused, returning, docked, idle, emptying, washing, or error.
+        dock is charging, full, idle, returning, dusting, or off peak waiting.
+        charging is true only while the battery is actively charging.
+        clear_water_box and dirty_water_box are null when this model has no water box.
+        error and dock_error use the names python-roborock already gives those codes.
         """
         backend = await get_backend()
         return await backend.get_status(device_id)

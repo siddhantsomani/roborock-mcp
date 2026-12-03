@@ -33,6 +33,11 @@ async def test_qrevo_s_home_matches_the_reviewer_fixture(monkeypatch: pytest.Mon
     status = await backend.get_status(None)
     assert status["state"] == "charging"
     assert status["battery"] == 86
+    assert status["dock"] == "charging"
+    assert status["charging"] is True
+    assert status["clear_water_box"] == "okay"
+    assert status["dirty_water_box"] == "okay"
+    assert status["dock_error"] is None
     assert status["fan_power"] == "balanced"
     assert status["water_mode"] == "medium"
 
@@ -114,6 +119,23 @@ async def test_bad_room_and_actions_in_the_wrong_state(monkeypatch: pytest.Monke
         await backend.empty_dustbin(None)
 
 
+async def test_status_reports_dock_error_and_water_box_problems(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = _home(monkeypatch)
+    vacuum = get_mock_backend()._devices[0]
+    vacuum.clear_water_box = "out of water"
+    vacuum.dirty_water_box = "full not installed"
+    vacuum.dock_error = "water empty"
+    vacuum.state = "returning"
+    status = await backend.get_status(None)
+    assert status["state"] == "returning"
+    assert status["dock"] == "returning"
+    assert status["charging"] is False
+    assert status["dock_error"] == "water empty"
+    assert "water empty" in status["summary"]
+    assert "out of water" in status["summary"]
+    assert "full not installed" in status["summary"]
+
+
 async def test_second_device_has_no_mop_or_dock_features(monkeypatch: pytest.MonkeyPatch) -> None:
     backend = _home(monkeypatch, "2")
     listed = await backend.list_devices()
@@ -125,6 +147,12 @@ async def test_second_device_has_no_mop_or_dock_features(monkeypatch: pytest.Mon
     assert status["name"] == "Roborock S4 Max"
     assert status["state"] == "docked"
     assert status["battery"] == 100
+    assert status["dock"] == "full"
+    assert status["charging"] is False
+    assert status["water_mode"] is None
+    assert status["mop_route"] is None
+    assert status["clear_water_box"] is None
+    assert status["dirty_water_box"] is None
 
     with pytest.raises(RoborockMcpError, match="not supported"):
         await backend.empty_dustbin("s4-max-002")
