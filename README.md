@@ -92,14 +92,14 @@ When the account has one vacuum, omit `device_id`. When it has several, the tool
 | `empty_dustbin` / `wash_mop` | Dock actions. Unsupported models return an error |
 | `get_consumables` | Filter, main brush, side brush, sensors |
 | `get_clean_summary` | Totals and recent cleans |
-| `set_fan_power` | quiet, balanced, turbo, max, or a numeric code |
+| `set_fan_power` | quiet, balanced, turbo, max, max_plus, gentle, off, or a numeric code |
 | `set_mop_mode` | Water intensity (off/low/medium/high) or mop route (standard/deep/deep_plus/fast) |
 
-States you will see: `charging`, `cleaning`, `paused`, `returning`, `docked`, `idle`, `error`. Only V1 protocol vacuums can be controlled. Other protocols are listed, and a control call explains that they are unsupported.
+States you will see: `charging`, `cleaning`, `paused`, `returning`, `docked`, `idle`, `emptying`, `washing`, `error`. Only V1 protocol vacuums can be controlled. Other protocols are listed, and a control call explains that they are unsupported.
 
 ## Mock mode
 
-Set `ROBOROCK_MOCK=1`. The server uses an in-memory Roborock Qrevo S named `Roborock Qrevo S` (`qrevo-s-001`, `roborock.vacuum.a104`) with rooms Kitchen (16), Living Room (17), Bedroom (18), and Hallway (19). Battery, consumables, and clean history move as you start, pause, resume, stop, dock, and clean rooms. No network calls are made.
+Set `ROBOROCK_MOCK=1`. The server uses an in-memory Roborock Qrevo S named `Roborock Qrevo S` (`qrevo-s-001`, `roborock.vacuum.a104`) with rooms Kitchen (16), Living Room (17), Bedroom (18), and Hallway (19). Battery, clean progress, and clean history move as you start, pause, resume, stop, dock, and clean rooms. No network calls are made.
 
 Auth still uses the two login tools. The mock code is **`424242`**. Any well-formed email is accepted.
 
