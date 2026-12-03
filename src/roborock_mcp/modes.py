@@ -98,22 +98,20 @@ def simplify_state(detail: str | None, battery: int | None) -> str:
     return name
 
 
+def _name_for_code(names: dict[int, str], code: int | None) -> str | None:
+    return None if code is None else names.get(code, str(code))
+
+
 def fan_name_for_code(code: int | None) -> str | None:
-    if code is None:
-        return None
-    return FAN_CODE_NAMES.get(code, str(code))
+    return _name_for_code(FAN_CODE_NAMES, code)
 
 
 def water_name_for_code(code: int | None) -> str | None:
-    if code is None:
-        return None
-    return WATER_CODE_NAMES.get(code, str(code))
+    return _name_for_code(WATER_CODE_NAMES, code)
 
 
 def route_name_for_code(code: int | None) -> str | None:
-    if code is None:
-        return None
-    return ROUTE_CODE_NAMES.get(code, str(code))
+    return _name_for_code(ROUTE_CODE_NAMES, code)
 
 
 def _key(value: str) -> str:
@@ -133,7 +131,7 @@ def parse_fan_power(value: str | int) -> tuple[str, int]:
         raise RoborockMcpError("Pass a fan power such as quiet, balanced, turbo, or max.")
     key = FAN_ALIASES.get(_key(value), _key(value))
     if key not in FAN_MODES:
-        raise RoborockMcpError(f"Unknown fan power '{value}'. Use one of: quiet, balanced, turbo, max, gentle, off.")
+        raise RoborockMcpError(f"Unknown fan power '{value}'. Use one of: {', '.join(FAN_MODES)}.")
     return key, FAN_MODES[key]
 
 
@@ -156,12 +154,11 @@ def parse_mop_mode(value: str | int) -> tuple[str, int, str]:
     if not isinstance(value, str) or not value.strip():
         raise RoborockMcpError("Pass a mop mode: off, low, medium, or high, or a route such as standard or deep.")
     key = _key(value)
-    if key in WATER_MODES and key not in MOP_ROUTES:
-        return WATER_CODE_NAMES[WATER_MODES[key]], WATER_MODES[key], "water"
     if key in MOP_ROUTES:
         return key, MOP_ROUTES[key], "route"
     if key in WATER_MODES:
-        return WATER_CODE_NAMES[WATER_MODES[key]], WATER_MODES[key], "water"
+        code = WATER_MODES[key]
+        return WATER_CODE_NAMES[code], code, "water"
     raise RoborockMcpError(
         f"Unknown mop mode '{value}'. "
         "Use water intensity off, low, medium, or high, "
