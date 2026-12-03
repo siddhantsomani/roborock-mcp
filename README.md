@@ -96,7 +96,7 @@ The server runs locally on your machine. It stores credentials only in `~/.robor
 | `empty_dustbin` / `wash_mop` | Dock actions. Unsupported models return an error |
 | `get_consumables` | Filter, main brush, side brush, sensors |
 | `get_clean_summary` | Totals and recent cleans |
-| `set_fan_power` | quiet, balanced, turbo, max, max_plus, gentle, off, or a numeric code |
+| `set_fan_power` | quiet, balanced, turbo, max, max_plus, or gentle (off is an alias of gentle), or a numeric code |
 | `set_mop_mode` | Water intensity (off/low/medium/high) or mop route (standard/deep/deep_plus/fast) |
 
 States you will see: `charging`, `cleaning`, `paused`, `returning`, `docked`, `idle`, `emptying`, `washing`, `error`. Only V1 protocol vacuums can be controlled. Other protocols are listed, and a control call explains that they are unsupported.
