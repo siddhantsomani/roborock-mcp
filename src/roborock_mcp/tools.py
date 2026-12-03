@@ -85,7 +85,7 @@ def register_tools(server: MCPServer) -> None:
         """Read battery, state, error, fan, mop mode, and the current clean area and time.
 
         device_id is optional when the account has exactly one vacuum.
-        State is one of charging, cleaning, paused, returning, docked, idle, or error.
+        State is one of charging, cleaning, paused, returning, docked, idle, emptying, washing, or error.
         """
         backend = await get_backend()
         return await backend.get_status(device_id)

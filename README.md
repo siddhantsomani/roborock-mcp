@@ -9,13 +9,13 @@ The distribution name is `roborock-mcp-server`. An unrelated package already pub
 ## Install
 
 ```bash
-uvx --from git+https://github.com/siddhantsomani/roborock-mcp-server roborock-mcp-server
+uvx --from git+https://github.com/siddhantsomani/roborock-mcp roborock-mcp-server
 ```
 
 or:
 
 ```bash
-pip install git+https://github.com/siddhantsomani/roborock-mcp-server
+pip install git+https://github.com/siddhantsomani/roborock-mcp
 ```
 
 Both expose the `roborock-mcp-server` command. Installing from that git URL keeps `uvx` and `pip` off the unrelated `roborock-mcp` package.
@@ -26,9 +26,9 @@ From a checkout:
 uvx --from . roborock-mcp-server
 ```
 
-## Connect to Grok Bot or Cursor
+## Connect to Cursor
 
-This repo is a plugin. `.cursor-plugin/plugin.json` points at [`.mcp.json`](.mcp.json), which launches the server with `uvx --from git+https://github.com/siddhantsomani/roborock-mcp-server roborock-mcp-server`. [`mcp.json`](mcp.json) is the same config for hosts that look for that filename.
+This repo is a Cursor plugin. Cursor reads [`mcp.json`](mcp.json) at the plugin root and starts the local stdio server with `uvx --from git+https://github.com/siddhantsomani/roborock-mcp roborock-mcp-server`. That git URL is the install source until version 0.1.0 is on PyPI. [`.mcp.json`](.mcp.json) is unchanged for other hosts.
 
 To add the server by hand:
 
@@ -39,7 +39,7 @@ To add the server by hand:
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/siddhantsomani/roborock-mcp-server",
+        "git+https://github.com/siddhantsomani/roborock-mcp",
         "roborock-mcp-server"
       ]
     }
@@ -73,6 +73,10 @@ The session is written to `~/.roborock-mcp/session.json`, or to `ROBOROCK_SESSIO
 
 When the account has one vacuum, omit `device_id`. When it has several, the tool lists them and asks for `device_id`.
 
+## Privacy & Data Handling
+
+The server runs locally on your machine. It stores credentials only in `~/.roborock-mcp/session.json` (file mode `0600`), or in the path set by `ROBOROCK_SESSION_PATH`. It communicates only with Roborock's API. It collects no telemetry and sends no data to third parties.
+
 ## Tools
 
 | Tool | What it does |
@@ -92,20 +96,22 @@ When the account has one vacuum, omit `device_id`. When it has several, the tool
 | `empty_dustbin` / `wash_mop` | Dock actions. Unsupported models return an error |
 | `get_consumables` | Filter, main brush, side brush, sensors |
 | `get_clean_summary` | Totals and recent cleans |
-| `set_fan_power` | quiet, balanced, turbo, max, or a numeric code |
+| `set_fan_power` | quiet, balanced, turbo, max, max_plus, gentle, off, or a numeric code |
 | `set_mop_mode` | Water intensity (off/low/medium/high) or mop route (standard/deep/deep_plus/fast) |
 
-States you will see: `charging`, `cleaning`, `paused`, `returning`, `docked`, `idle`, `error`. Only V1 protocol vacuums can be controlled. Other protocols are listed, and a control call explains that they are unsupported.
+States you will see: `charging`, `cleaning`, `paused`, `returning`, `docked`, `idle`, `emptying`, `washing`, `error`. Only V1 protocol vacuums can be controlled. Other protocols are listed, and a control call explains that they are unsupported.
 
 ## Mock mode
 
-Set `ROBOROCK_MOCK=1`. The server uses an in-memory Roborock Qrevo S named `Roborock Qrevo S` (`qrevo-s-001`, `roborock.vacuum.a104`) with rooms Kitchen (16), Living Room (17), Bedroom (18), and Hallway (19). Battery, consumables, and clean history move as you start, pause, resume, stop, dock, and clean rooms. No network calls are made.
+Set `ROBOROCK_MOCK=1`. The server uses an in-memory Roborock Qrevo S named `Roborock Qrevo S` (`qrevo-s-001`, `roborock.vacuum.a104`) with rooms Kitchen (16), Living Room (17), Bedroom (18), and Hallway (19). Battery, clean progress, and clean history move as you start, pause, resume, stop, dock, and clean rooms. No network calls are made.
 
 Auth still uses the two login tools. The mock code is **`424242`**. Any well-formed email is accepted.
 
 `ROBOROCK_MOCK_DEVICES=2` adds a Roborock S4 Max (`s4-max-002`) with no mop and no auto-empty dock, so multi-vacuum selection and unsupported dock features can be exercised.
 
 ## Marketplace reviewers
+
+Cursor Marketplace reviewers can verify every tool without a real vacuum. Set `ROBOROCK_MOCK=1` and sign in with login code `424242`.
 
 1. Launch with `ROBOROCK_MOCK=1` (and leave the network unused).
 2. Call `roborock_request_login_code` with any email, for example `reviewer@example.com`.
@@ -133,7 +139,7 @@ ruff format --check .
 pytest
 ```
 
-CI runs those three checks on Python 3.11 and 3.12.
+CI runs those three checks on Python 3.11, 3.12, and 3.13.
 
 ## Publish
 

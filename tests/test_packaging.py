@@ -17,11 +17,38 @@ from tests.helpers import ROOT
 
 def test_readme_covers_install_auth_mock_and_review() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "uvx --from git+https://github.com/siddhantsomani/roborock-mcp-server roborock-mcp-server" in readme
+    assert "uvx --from git+https://github.com/siddhantsomani/roborock-mcp roborock-mcp-server" in readme
     assert "ROBOROCK_MOCK=1" in readme
     assert "424242" in readme
     assert "roborock_request_login_code" in readme
-    assert "Grok Bot" in readme
+    assert "Cursor Marketplace reviewers" in readme
+    assert "Privacy & Data Handling" in readme
+    assert "no telemetry" in readme
+
+
+def test_cursor_plugin_manifest_and_mcp_config() -> None:
+    plugin = json.loads((ROOT / ".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+    assert plugin["name"] == "roborock-mcp-server"
+    assert plugin["description"] == "Control and monitor Roborock robot vacuums via MCP."
+    assert plugin["version"] == "0.1.0"
+    assert plugin["author"] == {"name": "Siddhant Somani"}
+    assert plugin["homepage"] == "https://github.com/siddhantsomani/roborock-mcp"
+    assert plugin["repository"] == "https://github.com/siddhantsomani/roborock-mcp"
+    assert plugin["license"] == "MIT"
+    assert plugin["logo"] == "assets/logo.svg"
+    assert "displayName" not in plugin
+    logo = ROOT / plugin["logo"]
+    assert logo.is_file()
+    assert logo.suffix == ".svg"
+
+    mcp = json.loads((ROOT / "mcp.json").read_text(encoding="utf-8"))
+    server = mcp["mcpServers"]["roborock"]
+    assert server["command"] == "uvx"
+    assert server["args"] == [
+        "--from",
+        "git+https://github.com/siddhantsomani/roborock-mcp",
+        "roborock-mcp-server",
+    ]
 
 
 def test_one_version_everywhere() -> None:
@@ -38,12 +65,6 @@ def test_plugin_manifest_points_at_the_stdio_launch() -> None:
         "git+https://github.com/siddhantsomani/roborock-mcp-server",
         "roborock-mcp-server",
     ]
-    assert json.loads((ROOT / "mcp.json").read_text(encoding="utf-8")) == launch
-
-    plugin = json.loads((ROOT / ".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
-    assert plugin["name"] == "roborock"
-    assert plugin["mcpServers"] == ".mcp.json"
-    assert plugin["logo"] == "assets/logo.svg"
 
     skill = (ROOT / "skills/roborock/SKILL.md").read_text(encoding="utf-8")
     assert "424242" in skill
