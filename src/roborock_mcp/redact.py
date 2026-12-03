@@ -9,6 +9,7 @@ _MIN_SECRET_LENGTH = 8
 _SENSITIVE_PARTS = ("token", "password", "passwd", "secret", "local_key", "localkey")
 _secrets: set[str] = set()
 _installed = False
+_TRACE_FORMATTER = logging.Formatter()
 
 
 def register_secret(value: object) -> None:
@@ -41,11 +42,9 @@ def _walk(value: object, key: str | None) -> None:
 
 
 def redact_text(text: str) -> str:
-    cleaned = text
     for secret in _secrets:
-        if secret in cleaned:
-            cleaned = cleaned.replace(secret, "[redacted]")
-    return cleaned
+        text = text.replace(secret, "[redacted]")
+    return text
 
 
 def redact(value: Any) -> Any:
@@ -65,24 +64,42 @@ def redact(value: Any) -> Any:
     return value
 
 
-class RedactFilter(logging.Filter):
-    """Rewrite log records so registered secrets never reach stderr."""
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        try:
-            rendered = record.getMessage()
-        except Exception:
-            rendered = str(record.msg)
-        record.msg = redact_text(rendered)
+def _scrub(record: logging.LogRecord) -> None:
+    try:
+        rendered = record.getMessage()
+    except Exception:
+        rendered = str(record.msg)
+    cleaned = redact_text(rendered)
+    if cleaned != rendered:
+        record.msg = cleaned
         record.args = ()
-        return True
+    if record.exc_info and record.exc_info[0] is not None:
+        trace = _TRACE_FORMATTER.formatException(record.exc_info)
+        cleaned_trace = redact_text(trace)
+        if cleaned_trace != trace:
+            # Keep the scrubbed text and drop the live exception so no handler re-renders it.
+            record.exc_text = cleaned_trace
+            record.exc_info = None
 
 
 def install_log_safety() -> None:
-    """Send Roborock library logs through the redacting filter and quiet them."""
+    """Quiet the Roborock library and scrub registered secrets from every log record.
+
+    A filter on the root logger would miss records from child loggers such as
+    ``roborock.web_api``, because logger filters do not run on propagation. Wrapping
+    the record factory covers every logger and handler.
+    """
     global _installed
     if _installed:
         return
     _installed = True
     logging.getLogger("roborock").setLevel(logging.WARNING)
-    logging.getLogger().addFilter(RedactFilter())
+    create = logging.getLogRecordFactory()
+
+    def create_scrubbed(*args: Any, **kwargs: Any) -> logging.LogRecord:
+        record = create(*args, **kwargs)
+        if _secrets:
+            _scrub(record)
+        return record
+
+    logging.setLogRecordFactory(create_scrubbed)

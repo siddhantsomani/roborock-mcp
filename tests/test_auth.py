@@ -22,7 +22,7 @@ from roborock_mcp.auth import (
     reset_pending,
 )
 from roborock_mcp.errors import RoborockMcpError
-from roborock_mcp.redact import RedactFilter, register_secret
+from roborock_mcp.redact import install_log_safety, register_secret
 
 
 def _isolate(monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
@@ -115,12 +115,19 @@ def test_existing_directory_permissions_are_left_alone(tmp_path: Path, monkeypat
     assert MOCK_TOKEN not in status
 
 
-def test_log_filter_scrubs_registered_secrets() -> None:
+def test_library_log_records_are_scrubbed(caplog: pytest.LogCaptureFixture) -> None:
+    install_log_safety()
     register_secret(MOCK_TOKEN)
-    record = logging.LogRecord("roborock_mcp", logging.INFO, __file__, 1, "saw %s", (MOCK_TOKEN,), None)
-    assert RedactFilter().filter(record) is True
-    assert MOCK_TOKEN not in record.getMessage()
-    assert "[redacted]" in record.getMessage()
+    library = logging.getLogger("roborock.web_api")
+    with caplog.at_level(logging.WARNING, logger="roborock"):
+        library.warning("saw %s", MOCK_TOKEN)
+        try:
+            raise ValueError(f"rejected {MOCK_TOKEN}")
+        except ValueError:
+            library.exception("login failed")
+    assert len(caplog.records) == 2
+    assert MOCK_TOKEN not in caplog.text
+    assert caplog.text.count("[redacted]") >= 2
 
 
 async def test_mock_login_does_not_construct_a_live_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
