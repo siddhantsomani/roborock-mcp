@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Robot vacuum">
+  <rect width="512" height="512" fill="#12352F"/>
+  <circle cx="256" cy="268" r="168" fill="#E7F4F1"/>
+  <circle cx="256" cy="268" r="132" fill="#1C6B60"/>
+  <circle cx="256" cy="236" r="36" fill="#E7F4F1"/>
+  <circle cx="256" cy="236" r="16" fill="#12352F"/>
+  <rect x="214" y="332" width="84" height="18" rx="9" fill="#E7F4F1"/>
+</svg>

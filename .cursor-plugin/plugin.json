@@ -1,0 +1,13 @@
+{
+  "name": "roborock",
+  "version": "0.1.0",
+  "description": "Control a Roborock vacuum from Grok Bot or Cursor: email-code login, status, rooms, and cleaning.",
+  "author": {
+    "name": "Siddhant Somani"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/siddhantsomani/roborock-mcp",
+  "keywords": ["roborock", "vacuum", "smart-home", "mcp"],
+  "logo": "assets/logo.svg",
+  "mcpServers": ".mcp.json"
+}
