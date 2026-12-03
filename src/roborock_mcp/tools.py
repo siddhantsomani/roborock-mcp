@@ -13,9 +13,10 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from roborock_mcp.auth import auth_status, complete_login, logout, request_login_code
-from roborock_mcp.devices import get_backend, normalize_rooms
+from roborock_mcp.devices import get_backend
 from roborock_mcp.errors import RoborockMcpError
 from roborock_mcp.redact import redact, redact_text
+from roborock_mcp.selection import coerce_rooms
 
 _F = TypeVar("_F", bound=Callable[..., Awaitable[dict[str, Any]]])
 
@@ -124,10 +125,8 @@ def register_tools(server: MCPServer) -> None:
 
         repeat is 1, 2, or 3. device_id is optional when the account has exactly one vacuum.
         """
-        if repeat < 1 or repeat > 3:
-            raise RoborockMcpError("repeat must be between 1 and 3.")
         backend = await get_backend()
-        return await backend.clean_rooms(device_id, normalize_rooms(rooms), repeat)
+        return await backend.clean_rooms(device_id, coerce_rooms(rooms), repeat)
 
     @_install(server)
     async def pause_clean(device_id: str | None = None) -> dict[str, Any]:
