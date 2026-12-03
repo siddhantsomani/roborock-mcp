@@ -2,21 +2,17 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
-from roborock_mcp.auth import MOCK_LOGIN_CODE, complete_login, request_login_code, reset_pending
+from roborock_mcp.auth import MOCK_LOGIN_CODE, complete_login, request_login_code
 from roborock_mcp.devices import get_backend
 from roborock_mcp.errors import RoborockMcpError
-from roborock_mcp.mock import MockVacuum, get_mock_backend, reset_mock_state
+from roborock_mcp.mock import MockBackend, MockVacuum, get_mock_backend, reset_mock_state
 
 
-def _home(monkeypatch: pytest.MonkeyPatch, devices: str | None = None):
-    monkeypatch.setenv("ROBOROCK_MOCK", "1")
-    if devices is None:
-        monkeypatch.delenv("ROBOROCK_MOCK_DEVICES", raising=False)
-    else:
+def _home(monkeypatch: pytest.MonkeyPatch, devices: str | None = None) -> MockBackend:
+    """Rebuild the simulated home, optionally with a second vacuum."""
+    if devices is not None:
         monkeypatch.setenv("ROBOROCK_MOCK_DEVICES", devices)
     return reset_mock_state()
 
@@ -157,14 +153,7 @@ async def test_non_v1_device_is_listed_and_refuses_control(monkeypatch: pytest.M
         await backend.get_status("mystery-1")
 
 
-async def test_mock_backend_makes_no_live_client_calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert MOCK_LOGIN_CODE == "424242"
-    monkeypatch.setenv("ROBOROCK_MOCK", "1")
-    monkeypatch.setenv("ROBOROCK_SESSION_PATH", str(tmp_path / "session.json"))
-    monkeypatch.delenv("ROBOROCK_MOCK_DEVICES", raising=False)
-    reset_pending()
-    reset_mock_state()
-
+async def test_mock_backend_makes_no_live_client_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("live Roborock client was constructed")
 

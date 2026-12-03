@@ -6,12 +6,15 @@ import functools
 import inspect
 import json
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from mcp import Client
 from mcp.types import CallToolResult
 
 from roborock_mcp.server import build_server
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def mcp_session(test_fn: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]:
