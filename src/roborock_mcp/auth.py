@@ -2,6 +2,11 @@
 
 Roborock has no public OAuth. The session file holds the tokens the library needs
 to reconnect. Tool results and logs never include those values.
+
+Roborock binds the emailed code to the client that requested it. That client is
+kept until login finishes. If the process restarts in between, a private file
+next to the session stores the client's device identifier for 15 minutes. The
+file is not a session and never holds a token.
 """
 
 from __future__ import annotations
@@ -10,6 +15,7 @@ import importlib.util
 import json
 import os
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,7 +28,18 @@ MOCK_TOKEN = "mock-session-token-sentinel"
 MOCK_LOCAL_KEY = "mock-local-key-sentinel"
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-_pending: dict[str, str | None] = {}
+_PENDING_LOGIN_TTL_SECONDS = 15 * 60
+_NEED_CODE = "Request a login code first with roborock_request_login_code, then pass the 6-digit code here."
+
+
+@dataclass
+class _PendingLogin:
+    """One in-progress sign-in. Real logins keep the client that requested the code."""
+
+    client: Any | None = None
+
+
+_pending: dict[str, _PendingLogin] = {}
 
 
 def mock_enabled() -> bool:
@@ -36,8 +53,12 @@ def session_path() -> Path:
     return Path.home() / ".roborock-mcp" / "session.json"
 
 
+def _pending_login_path() -> Path:
+    return session_path().with_name("pending-login.json")
+
+
 def reset_pending() -> None:
-    """Clear in-memory login challenges. Used by tests."""
+    """Clear in-memory login challenges. Used by tests. Does not touch the pending file."""
     _pending.clear()
 
 
@@ -90,6 +111,68 @@ def _write_private(path: Path, payload: str) -> None:
     os.chmod(temporary, 0o600)
     os.replace(temporary, path)
     os.chmod(path, 0o600)
+
+
+def _delete_pending_file() -> None:
+    path = _pending_login_path()
+    if path.is_file():
+        path.unlink()
+    temporary = path.with_name(path.name + ".tmp")
+    if temporary.is_file():
+        temporary.unlink()
+
+
+def _clear_login_attempt(email_key: str | None = None) -> None:
+    """Drop the in-memory client and the device-identifier file."""
+    if email_key is None:
+        _pending.clear()
+    else:
+        _pending.pop(email_key, None)
+    _delete_pending_file()
+
+
+def _remember_device_identifier(username: str, device_identifier: str) -> None:
+    """Save the identifier the emailed code is bound to. Never write a token here."""
+    payload = {
+        "email": username,
+        "device_identifier": device_identifier,
+        "expires_at": time.time() + _PENDING_LOGIN_TTL_SECONDS,
+    }
+    _write_private(_pending_login_path(), json.dumps(payload, indent=2) + "\n")
+
+
+def _saved_device_identifier(email_key: str) -> tuple[str, str] | None:
+    """Return ``(username, device identifier)`` while the pending login is still valid."""
+    path = _pending_login_path()
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        _delete_pending_file()
+        return None
+    if not isinstance(payload, dict):
+        _delete_pending_file()
+        return None
+    email = payload.get("email")
+    identifier = payload.get("device_identifier")
+    expires_at = payload.get("expires_at")
+    if (
+        not isinstance(email, str)
+        or not email
+        or not isinstance(identifier, str)
+        or not identifier
+        or isinstance(expires_at, bool)
+        or not isinstance(expires_at, (int, float))
+    ):
+        _delete_pending_file()
+        return None
+    if time.time() >= float(expires_at):
+        _delete_pending_file()
+        return None
+    if email.lower() != email_key:
+        return None
+    return email, identifier
 
 
 def load_session() -> Session | None:
@@ -145,13 +228,31 @@ def _mock_user_data() -> dict[str, Any]:
     }
 
 
+def _client_for_code_login(email_key: str) -> Any:
+    """Reuse the client that requested the code, or rebuild one with its saved identifier."""
+    pending = _pending.get(email_key)
+    if pending is not None and pending.client is not None:
+        return pending.client
+    saved = _saved_device_identifier(email_key)
+    if saved is None:
+        raise RoborockMcpError(_NEED_CODE)
+    username, identifier = saved
+    from roborock.web_api import RoborockApiClient
+
+    client = RoborockApiClient(username=username)
+    # header_clientid is derived from this value. A fresh client would mint a new one
+    # and Roborock would reject the code with response 2018.
+    client._device_identifier = identifier
+    return client
+
+
 async def request_login_code(email: str) -> dict[str, Any]:
     """Send a one-time code, or stage the mock code when ROBOROCK_MOCK=1."""
     install_log_safety()
     normalized = _normalize_email(email)
     key = normalized.lower()
     if mock_enabled():
-        _pending[key] = MOCK_LOGIN_CODE
+        _pending[key] = _PendingLogin()
         return {
             "status": "code_sent",
             "email": normalized,
@@ -173,7 +274,10 @@ async def request_login_code(email: str) -> dict[str, Any]:
             "Roborock could not send a login code. Check the email address and try again in a few minutes. "
             f"({redact_text(str(exc))})"
         ) from exc
-    _pending[key] = None
+    _pending[key] = _PendingLogin(client=client)
+    identifier = getattr(client, "_device_identifier", None)
+    if isinstance(identifier, str) and identifier:
+        _remember_device_identifier(normalized, identifier)
     return {
         "status": "code_sent",
         "email": normalized,
@@ -188,12 +292,10 @@ async def complete_login(email: str, code: str) -> dict[str, Any]:
     normalized = _normalize_email(email)
     verification = _normalize_code(code)
     key = normalized.lower()
-    if key not in _pending:
-        raise RoborockMcpError(
-            "Request a login code first with roborock_request_login_code, then pass the 6-digit code here."
-        )
 
     if mock_enabled():
+        if key not in _pending:
+            raise RoborockMcpError(_NEED_CODE)
         if verification != MOCK_LOGIN_CODE:
             raise RoborockMcpError(
                 f"That code was not accepted. Mock mode expects {MOCK_LOGIN_CODE}. "
@@ -207,7 +309,7 @@ async def complete_login(email: str, code: str) -> dict[str, Any]:
                 user_data=_mock_user_data(),
             )
         )
-        _pending.pop(key, None)
+        _clear_login_attempt(key)
         return {
             "status": "logged_in",
             "email": normalized,
@@ -217,9 +319,8 @@ async def complete_login(email: str, code: str) -> dict[str, Any]:
         }
 
     from roborock.exceptions import RoborockException
-    from roborock.web_api import RoborockApiClient
 
-    client = RoborockApiClient(username=normalized)
+    client = _client_for_code_login(key)
     try:
         user_data = await client.code_login_v4(verification)
         base_url = await client.base_url
@@ -229,6 +330,8 @@ async def complete_login(email: str, code: str) -> dict[str, Any]:
             "If the app asks you to accept an updated agreement, do that first. "
             f"({redact_text(str(exc))})"
         ) from exc
+    # Replacing the file drops a mock session left from an earlier ROBOROCK_MOCK login.
+    # list_devices treats that flag as a mock-only session and refuses live calls.
     save_session(
         Session(
             email=normalized,
@@ -237,7 +340,7 @@ async def complete_login(email: str, code: str) -> dict[str, Any]:
             user_data=user_data.as_dict(),
         )
     )
-    _pending.pop(key, None)
+    _clear_login_attempt(key)
     return {
         "status": "logged_in",
         "email": normalized,
@@ -282,7 +385,7 @@ async def logout() -> dict[str, Any]:
     temporary = path.with_name(path.name + ".tmp")
     if temporary.is_file():
         temporary.unlink()
-    _pending.clear()
+    _clear_login_attempt()
     if not existed:
         return {"status": "logged_out", "message": "No saved session was found."}
     return {"status": "logged_out", "message": "Logged out and deleted the local session file."}
