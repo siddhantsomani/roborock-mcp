@@ -5,6 +5,8 @@ description: Control a Roborock robot vacuum through the Roborock MCP tools. Use
 
 # Roborock vacuum
 
+The server package is `roborock-mcp-server` (`siddhantsomani/roborock-mcp-server`). It is not the unrelated `roborock-mcp` package on PyPI.
+
 Roborock has no public OAuth. Sign in with an email code, then call the vacuum tools. Prefer the saved session over asking the user to log in again.
 
 ## Sign in

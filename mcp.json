@@ -2,7 +2,11 @@
   "mcpServers": {
     "roborock": {
       "command": "uvx",
-      "args": ["roborock-mcp"]
+      "args": [
+        "--from",
+        "git+https://github.com/siddhantsomani/roborock-mcp-server",
+        "roborock-mcp-server"
+      ]
     }
   }
 }

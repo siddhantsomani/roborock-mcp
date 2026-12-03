@@ -6,7 +6,7 @@
     "name": "Siddhant Somani"
   },
   "license": "MIT",
-  "repository": "https://github.com/siddhantsomani/roborock-mcp",
+  "repository": "https://github.com/siddhantsomani/roborock-mcp-server",
   "keywords": ["roborock", "vacuum", "smart-home", "mcp"],
   "logo": "assets/logo.svg",
   "mcpServers": ".mcp.json"
