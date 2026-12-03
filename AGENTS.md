@@ -16,7 +16,7 @@ Keep the import path `src/roborock_mcp`. Keep session files at `~/.roborock-mcp/
 
 ## Architecture
 
-- `src/roborock_mcp/` is the stdio MCP server. `server.py` builds it, `tools.py` registers the tools, and `devices.py` talks to Roborock.
+- `src/roborock_mcp/` is the stdio MCP server. `server.py` builds it, `tools.py` registers the tools, `devices.py` picks the backend, and `live.py` talks to Roborock. Result payloads shared by the live and mock backends are built in `present.py`.
 - `ROBOROCK_MOCK=1` uses the in-memory simulator in `mock.py`. It makes no network calls. The mock login code is `424242`.
 - Sign-in is an in-chat email code. Call `roborock_request_login_code`, then `roborock_complete_login`. Roborock has no public OAuth.
 
