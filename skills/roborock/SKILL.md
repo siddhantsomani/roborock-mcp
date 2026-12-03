@@ -38,4 +38,4 @@ Confirm with the user before `start_clean`, `clean_rooms`, `empty_dustbin`, or `
 
 If a tool says a dock feature is not supported, tell the user the model cannot do that. Do not retry the same command.
 
-State names you can trust: charging, cleaning, paused, returning, docked, idle, error. Quote `error` when it is present.
+State names you can trust: charging, cleaning, paused, returning, docked, idle, emptying, washing, error. Quote `error` when it is present.
