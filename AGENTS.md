@@ -6,13 +6,15 @@ Write every tool name, tool description, error message, docstring, comment, the 
 
 ## Package name
 
-The distribution, console script, and repository are `roborock-mcp-server` (`https://github.com/siddhantsomani/roborock-mcp-server`). An unrelated package already owns the name `roborock-mcp` on PyPI. Launch with:
+The distribution and console script are `roborock-mcp-server`. The repository is `https://github.com/siddhantsomani/roborock-mcp`. An unrelated package already owns the name `roborock-mcp` on PyPI. Launch with:
 
 ```bash
-uvx --from git+https://github.com/siddhantsomani/roborock-mcp-server roborock-mcp-server
+uvx --from git+https://github.com/siddhantsomani/roborock-mcp roborock-mcp-server
 ```
 
-Keep the import path `src/roborock_mcp`. Keep session files at `~/.roborock-mcp/session.json` unless `ROBOROCK_SESSION_PATH` is set. Keep environment variables `ROBOROCK_MOCK` and `ROBOROCK_SESSION_PATH`. Tool names stay as they are (`roborock_request_login_code`, `roborock_complete_login`, and the rest).
+Keep the import path `src/roborock_mcp`. Keep environment variables `ROBOROCK_MOCK` and `ROBOROCK_SESSION_PATH`. Tool names stay as they are (`roborock_request_login_code`, `roborock_complete_login`, and the rest).
+
+The server runs locally on your machine. It stores credentials only in `~/.roborock-mcp/session.json` (file mode `0600`), or in the path set by `ROBOROCK_SESSION_PATH`. It communicates only with Roborock's API. It collects no telemetry and sends no data to third parties.
 
 ## Architecture
 

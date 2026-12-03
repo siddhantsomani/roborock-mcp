@@ -14,6 +14,25 @@ from mcp import Client, StdioServerParameters
 import roborock_mcp
 from tests.helpers import ROOT
 
+LIVE_REPO = "https://github.com/siddhantsomani/roborock-mcp"
+DEAD_REPO = "siddhantsomani/roborock-mcp-server"
+UVX_ARGS = ["--from", f"git+{LIVE_REPO}", "roborock-mcp-server"]
+PRIVACY = (
+    "The server runs locally on your machine. "
+    "It stores credentials only in `~/.roborock-mcp/session.json` (file mode `0600`), "
+    "or in the path set by `ROBOROCK_SESSION_PATH`. "
+    "It communicates only with Roborock's API. "
+    "It collects no telemetry and sends no data to third parties."
+)
+
+
+def _stdio_server(path: Path) -> dict:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    server = payload["mcpServers"]["roborock"]
+    assert server["command"] == "uvx"
+    assert server["args"] == UVX_ARGS
+    return server
+
 
 def test_readme_covers_install_auth_mock_and_review() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -41,14 +60,7 @@ def test_cursor_plugin_manifest_and_mcp_config() -> None:
     assert logo.is_file()
     assert logo.suffix == ".svg"
 
-    mcp = json.loads((ROOT / "mcp.json").read_text(encoding="utf-8"))
-    server = mcp["mcpServers"]["roborock"]
-    assert server["command"] == "uvx"
-    assert server["args"] == [
-        "--from",
-        "git+https://github.com/siddhantsomani/roborock-mcp",
-        "roborock-mcp-server",
-    ]
+    assert _stdio_server(ROOT / "mcp.json") == _stdio_server(ROOT / ".mcp.json")
 
 
 def test_one_version_everywhere() -> None:
@@ -56,15 +68,24 @@ def test_one_version_everywhere() -> None:
     assert version("roborock-mcp-server") == roborock_mcp.__version__ == plugin["version"]
 
 
+def test_docs_name_the_live_repository() -> None:
+    for relative in ("README.md", "AGENTS.md", "skills/roborock/SKILL.md"):
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        assert DEAD_REPO not in text
+        assert LIVE_REPO in text
+        assert PRIVACY in text
+        assert "ROBOROCK_MOCK=1" in text
+        assert "424242" in text
+
+    project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert DEAD_REPO not in project
+    assert f'Homepage = "{LIVE_REPO}"' in project
+    assert f'Repository = "{LIVE_REPO}"' in project
+    assert f'Issues = "{LIVE_REPO}/issues"' in project
+
+
 def test_plugin_manifest_points_at_the_stdio_launch() -> None:
-    launch = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
-    server = launch["mcpServers"]["roborock"]
-    assert server["command"] == "uvx"
-    assert server["args"] == [
-        "--from",
-        "git+https://github.com/siddhantsomani/roborock-mcp-server",
-        "roborock-mcp-server",
-    ]
+    assert _stdio_server(ROOT / ".mcp.json")["args"][1] == f"git+{LIVE_REPO}"
 
     skill = (ROOT / "skills/roborock/SKILL.md").read_text(encoding="utf-8")
     assert "424242" in skill

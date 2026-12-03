@@ -36,9 +36,9 @@ dev = [
 roborock-mcp-server = "roborock_mcp.server:main"
 
 [project.urls]
-Homepage = "https://github.com/siddhantsomani/roborock-mcp-server"
-Repository = "https://github.com/siddhantsomani/roborock-mcp-server"
-Issues = "https://github.com/siddhantsomani/roborock-mcp-server/issues"
+Homepage = "https://github.com/siddhantsomani/roborock-mcp"
+Repository = "https://github.com/siddhantsomani/roborock-mcp"
+Issues = "https://github.com/siddhantsomani/roborock-mcp/issues"
 
 [tool.hatch.version]
 path = "src/roborock_mcp/__init__.py"

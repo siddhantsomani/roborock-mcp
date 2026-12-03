@@ -28,7 +28,7 @@ uvx --from . roborock-mcp-server
 
 ## Connect to Cursor
 
-This repo is a Cursor plugin. Cursor reads [`mcp.json`](mcp.json) at the plugin root and starts the local stdio server with `uvx --from git+https://github.com/siddhantsomani/roborock-mcp roborock-mcp-server`. That git URL is the install source until version 0.1.0 is on PyPI. [`.mcp.json`](.mcp.json) is unchanged for other hosts.
+This repo is a Cursor plugin. Cursor reads [`mcp.json`](mcp.json) at the plugin root and starts the local stdio server with `uvx --from git+https://github.com/siddhantsomani/roborock-mcp roborock-mcp-server`. That git URL is the install source until version 0.1.0 is on PyPI. [`.mcp.json`](.mcp.json) starts the same command for other hosts.
 
 To add the server by hand:
 
