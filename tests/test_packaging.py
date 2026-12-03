@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 from mcp import Client, StdioServerParameters
@@ -48,9 +49,17 @@ def test_plugin_manifest_points_at_the_stdio_launch() -> None:
     assert "fill=" in logo
 
 
+def _console_script() -> str | None:
+    """Find the installed command, even when the virtualenv is not activated."""
+    beside_python = Path(sys.executable).with_name("roborock-mcp-server")
+    if beside_python.is_file():
+        return str(beside_python)
+    return shutil.which("roborock-mcp-server")
+
+
 async def test_installed_entry_point_boots_over_stdio(tmp_path: Path) -> None:
-    script = shutil.which("roborock-mcp-server")
-    assert script, "roborock-mcp-server is not on PATH; install the package before this test"
+    script = _console_script()
+    assert script, "roborock-mcp-server is not installed; run pip install -e . before this test"
     session = tmp_path / "session.json"
     params = StdioServerParameters(
         command=script,
