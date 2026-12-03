@@ -134,3 +134,17 @@ pytest
 ```
 
 CI runs those three checks on Python 3.11 and 3.12.
+
+## Publish
+
+`.github/workflows/publish.yml` publishes to PyPI only when a tag matching `v*` is pushed, for example `v0.1.0`. The workflow uses trusted publishing (OIDC) and the GitHub Environment `pypi`. There is no PyPI token in the repo or in Actions secrets.
+
+Create the Trusted Publisher on PyPI for this repository, workflow, and environment, then tag `v0.1.0`:
+
+| Field | Value |
+| --- | --- |
+| PyPI project name | `roborock-mcp-server` |
+| Owner | `siddhantsomani` |
+| Repository | `roborock-mcp` |
+| Workflow filename | `publish.yml` |
+| Environment | `pypi` |
