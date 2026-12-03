@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TypeGuard
+
 from roborock_mcp.errors import RoborockMcpError
 
 FAN_MODES: dict[str, int] = {
@@ -118,7 +120,7 @@ def _key(value: str) -> str:
     return value.strip().lower().replace("-", "_").replace(" ", "_")
 
 
-def mode_given(value: str | int | None) -> bool:
+def mode_given(value: str | int | None) -> TypeGuard[str | int]:
     """Whether an optional fan or mop argument was actually supplied."""
     return value is not None and bool(str(value).strip())
 
