@@ -7,39 +7,34 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Awaitable, Callable
-from typing import Any, TypeVar
+from typing import Any
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from roborock_mcp.auth import auth_status, complete_login, logout, request_login_code
 from roborock_mcp.devices import get_backend
-from roborock_mcp.errors import RoborockMcpError
 from roborock_mcp.redact import redact, redact_text
 from roborock_mcp.selection import coerce_rooms
 
-_F = TypeVar("_F", bound=Callable[..., Awaitable[dict[str, Any]]])
+_Tool = Callable[..., Awaitable[dict[str, Any]]]
 
 
-def _install(server: MCPServer) -> Callable[[_F], _F]:
-    def decorate(fn: _F) -> _F:
+def _install(server: MCPServer) -> Callable[[_Tool], _Tool]:
+    """Register a tool whose results and errors are scrubbed of secrets."""
+
+    def decorate(fn: _Tool) -> _Tool:
         @functools.wraps(fn)
         async def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
             try:
-                result = await fn(*args, **kwargs)
-            except RoborockMcpError as exc:
-                raise ToolError(redact_text(str(exc))) from exc
+                return redact(await fn(*args, **kwargs))
             except Exception as exc:
-                if type(exc).__module__.split(".", 1)[0] == "roborock":
-                    raise ToolError(redact_text(str(exc))) from exc
-                raise
-            redacted = redact(result)
-            if not isinstance(redacted, dict):
-                raise ToolError("The tool result could not be prepared.")
-            return redacted
+                # Expected failures carry their own message. Anything else (a library error that
+                # slipped through, a bug) is still reported through the same redaction.
+                raise ToolError(redact_text(str(exc)) or type(exc).__name__) from exc
 
         server.tool()(wrapper)
-        return wrapper  # type: ignore[return-value]
+        return fn
 
     return decorate
 
