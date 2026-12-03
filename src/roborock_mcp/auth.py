@@ -11,12 +11,12 @@ file is not a session and never holds a token.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import re
+import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,7 @@ MOCK_LOCAL_KEY = "mock-local-key-sentinel"
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PENDING_LOGIN_TTL_SECONDS = 15 * 60
+_UNREADABLE = "The saved session file is unreadable. Log out and sign in again with a fresh email code."
 _NEED_CODE = "Request a login code first with roborock_request_login_code, then pass the 6-digit code here."
 
 
@@ -70,21 +71,14 @@ class Session:
     user_data: dict[str, Any]
 
     def to_json(self) -> dict[str, Any]:
-        return {
-            "email": self.email,
-            "mock": self.mock,
-            "base_url": self.base_url,
-            "user_data": self.user_data,
-        }
+        return asdict(self)
 
     @classmethod
     def from_json(cls, payload: dict[str, Any]) -> Session:
         email = payload.get("email")
         user_data = payload.get("user_data")
         if not isinstance(email, str) or not isinstance(user_data, dict):
-            raise RoborockMcpError(
-                "The saved session file is unreadable. Log out and sign in again with a fresh email code."
-            )
+            raise RoborockMcpError(_UNREADABLE)
         base_url = payload.get("base_url")
         return cls(
             email=email,
@@ -102,24 +96,19 @@ def _write_private(path: Path, payload: str) -> None:
     # Leave an existing shared parent (for example /tmp) alone.
     if not parent_existed or parent == Path.home() / ".roborock-mcp":
         os.chmod(parent, 0o700)
-    temporary = path.with_name(path.name + ".tmp")
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # mkstemp creates the file 0600 under a fresh name, so a planted file or symlink is never reused.
+    fd, temporary = tempfile.mkstemp(dir=parent, prefix=path.name + ".")
     try:
-        os.write(fd, payload.encode("utf-8"))
-    finally:
-        os.close(fd)
-    os.chmod(temporary, 0o600)
-    os.replace(temporary, path)
-    os.chmod(path, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
 
 
 def _delete_pending_file() -> None:
-    path = _pending_login_path()
-    if path.is_file():
-        path.unlink()
-    temporary = path.with_name(path.name + ".tmp")
-    if temporary.is_file():
-        temporary.unlink()
+    _pending_login_path().unlink(missing_ok=True)
 
 
 def _clear_login_attempt(email_key: str | None = None) -> None:
@@ -182,13 +171,9 @@ def load_session() -> Session | None:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise RoborockMcpError(
-            "The saved session file is unreadable. Log out and sign in again with a fresh email code."
-        ) from exc
+        raise RoborockMcpError(_UNREADABLE) from exc
     if not isinstance(payload, dict):
-        raise RoborockMcpError(
-            "The saved session file is unreadable. Log out and sign in again with a fresh email code."
-        )
+        raise RoborockMcpError(_UNREADABLE)
     session = Session.from_json(payload)
     register_secrets(session.user_data)
     return session
@@ -351,41 +336,25 @@ async def complete_login(email: str, code: str) -> dict[str, Any]:
 
 
 def auth_status() -> dict[str, Any]:
-    path = session_path()
     session = load_session()
-    if session is None:
-        return {
-            "logged_in": False,
-            "email": None,
-            "mock": False,
-            "mock_mode": mock_enabled(),
-            "session_path": str(path),
-            "message": NOT_LOGGED_IN,
-        }
     return {
-        "logged_in": True,
-        "email": session.email,
-        "mock": session.mock,
+        "logged_in": session is not None,
+        "email": session.email if session else None,
+        "mock": session.mock if session else False,
         "mock_mode": mock_enabled(),
-        "session_path": str(path),
-        "message": f"Logged in as {session.email}.",
+        "session_path": str(session_path()),
+        "message": f"Logged in as {session.email}." if session else NOT_LOGGED_IN,
     }
 
 
 async def logout() -> dict[str, Any]:
-    # The live client arrives in a later module. Skip the close when that module is absent.
-    if importlib.util.find_spec("roborock_mcp.devices") is not None:
-        from roborock_mcp.devices import shutdown_live
+    # Imported here because devices imports this module.
+    from roborock_mcp.devices import shutdown_live
 
-        await shutdown_live()
-    path = session_path()
-    existed = path.is_file()
-    if existed:
-        path.unlink()
-    temporary = path.with_name(path.name + ".tmp")
-    if temporary.is_file():
-        temporary.unlink()
+    await shutdown_live()
     _clear_login_attempt()
-    if not existed:
+    path = session_path()
+    if not path.is_file():
         return {"status": "logged_out", "message": "No saved session was found."}
+    path.unlink()
     return {"status": "logged_out", "message": "Logged out and deleted the local session file."}
