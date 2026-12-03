@@ -12,7 +12,7 @@ from mcp import Client, StdioServerParameters
 
 def test_readme_covers_install_auth_mock_and_review() -> None:
     readme = Path("README.md").read_text(encoding="utf-8")
-    assert "uvx --from git+https://github.com/siddhantsomani/roborock-mcp roborock-mcp" in readme
+    assert "uvx --from git+https://github.com/siddhantsomani/roborock-mcp-server roborock-mcp-server" in readme
     assert "ROBOROCK_MOCK=1" in readme
     assert "424242" in readme
     assert "roborock_request_login_code" in readme
@@ -23,7 +23,11 @@ def test_plugin_manifest_points_at_the_stdio_launch() -> None:
     launch = json.loads(Path(".mcp.json").read_text(encoding="utf-8"))
     server = launch["mcpServers"]["roborock"]
     assert server["command"] == "uvx"
-    assert server["args"] == ["roborock-mcp"]
+    assert server["args"] == [
+        "--from",
+        "git+https://github.com/siddhantsomani/roborock-mcp-server",
+        "roborock-mcp-server",
+    ]
     assert json.loads(Path("mcp.json").read_text(encoding="utf-8")) == launch
 
     plugin = json.loads(Path(".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
@@ -45,8 +49,8 @@ def test_plugin_manifest_points_at_the_stdio_launch() -> None:
 
 
 async def test_installed_entry_point_boots_over_stdio(tmp_path: Path) -> None:
-    script = shutil.which("roborock-mcp")
-    assert script, "roborock-mcp is not on PATH; install the package before this test"
+    script = shutil.which("roborock-mcp-server")
+    assert script, "roborock-mcp-server is not on PATH; install the package before this test"
     session = tmp_path / "session.json"
     params = StdioServerParameters(
         command=script,

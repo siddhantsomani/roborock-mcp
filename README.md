@@ -1,38 +1,34 @@
-# roborock-mcp
+# roborock-mcp-server
 
 MCP server for Roborock robot vacuums. It speaks stdio, signs in with Roborock's email code (there is no public OAuth), and controls V1 vacuums through [python-roborock](https://github.com/Python-roborock/python-roborock) (Apache-2.0).
 
 The high-level server is the official `mcp` Python SDK. That SDK renamed `FastMCP` to `MCPServer` in 2.x; this project uses `MCPServer`.
 
+The distribution name is `roborock-mcp-server`. An unrelated package already publishes `roborock-mcp` on PyPI, so install this server from GitHub. The Python package directory stays `src/roborock_mcp`.
+
 ## Install
 
 ```bash
-uvx roborock-mcp
+uvx --from git+https://github.com/siddhantsomani/roborock-mcp-server roborock-mcp-server
 ```
 
 or:
 
 ```bash
-pip install roborock-mcp
+pip install git+https://github.com/siddhantsomani/roborock-mcp-server
 ```
 
-Both expose the `roborock-mcp` command.
+Both expose the `roborock-mcp-server` command. Installing from that git URL keeps `uvx` and `pip` off the unrelated `roborock-mcp` package.
 
-From a checkout, before the package is on PyPI:
-
-```bash
-uvx --from . roborock-mcp
-```
-
-To run this repository directly:
+From a checkout:
 
 ```bash
-uvx --from git+https://github.com/siddhantsomani/roborock-mcp roborock-mcp
+uvx --from . roborock-mcp-server
 ```
 
 ## Connect to Grok Bot or Cursor
 
-This repo is a plugin. `.cursor-plugin/plugin.json` points at [`.mcp.json`](.mcp.json), which launches the server with `uvx roborock-mcp`. [`mcp.json`](mcp.json) is the same config for hosts that look for that filename.
+This repo is a plugin. `.cursor-plugin/plugin.json` points at [`.mcp.json`](.mcp.json), which launches the server with `uvx --from git+https://github.com/siddhantsomani/roborock-mcp-server roborock-mcp-server`. [`mcp.json`](mcp.json) is the same config for hosts that look for that filename.
 
 To add the server by hand:
 
@@ -41,7 +37,11 @@ To add the server by hand:
   "mcpServers": {
     "roborock": {
       "command": "uvx",
-      "args": ["roborock-mcp"]
+      "args": [
+        "--from",
+        "git+https://github.com/siddhantsomani/roborock-mcp-server",
+        "roborock-mcp-server"
+      ]
     }
   }
 }
@@ -54,7 +54,7 @@ From a checkout, point `uvx` at the local project and turn on mock mode while yo
   "mcpServers": {
     "roborock": {
       "command": "uvx",
-      "args": ["--from", ".", "roborock-mcp"],
+      "args": ["--from", ".", "roborock-mcp-server"],
       "env": { "ROBOROCK_MOCK": "1" }
     }
   }
@@ -117,10 +117,10 @@ Auth still uses the two login tools. The mock code is **`424242`**. Any well-for
 Local stdio from this repo:
 
 ```bash
-ROBOROCK_MOCK=1 roborock-mcp
+ROBOROCK_MOCK=1 roborock-mcp-server
 ```
 
-or `uvx --from . roborock-mcp` with `ROBOROCK_MOCK=1` in the MCP server `env`.
+or `uvx --from . roborock-mcp-server` with `ROBOROCK_MOCK=1` in the MCP server `env`.
 
 ## Development
 

@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "roborock-mcp"
+name = "roborock-mcp-server"
 version = "0.1.0"
 description = "MCP server for controlling Roborock robot vacuums."
 readme = "README.md"
@@ -32,11 +32,15 @@ dev = [
 ]
 
 [project.scripts]
-roborock-mcp = "roborock_mcp.server:main"
+roborock-mcp-server = "roborock_mcp.server:main"
 
 [project.urls]
-Homepage = "https://github.com/siddhantsomani/roborock-mcp"
-Repository = "https://github.com/siddhantsomani/roborock-mcp"
+Homepage = "https://github.com/siddhantsomani/roborock-mcp-server"
+Repository = "https://github.com/siddhantsomani/roborock-mcp-server"
+Issues = "https://github.com/siddhantsomani/roborock-mcp-server/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/roborock_mcp"]
 
 [tool.ruff]
 target-version = "py311"
