@@ -16,6 +16,7 @@ from roborock import (
     RoborockErrorCode,
     RoborockStateCode,
 )
+from roborock.data.v1.v1_clean_modes import VacuumModes
 from roborock.exceptions import RoborockException
 
 from roborock_mcp import devices
@@ -326,6 +327,37 @@ async def test_commands_reach_the_vacuum_in_order(home) -> None:
         (RoborockCommand.APP_CHARGE, None),
         (RoborockCommand.FIND_ME, None),
     ]
+
+
+async def test_fan_modes_send_library_suction_codes(home) -> None:
+    """Each documented fan name, and the off alias, sends that VacuumModes code."""
+    props = _props()
+    backend = await home(_device(props=props))
+    sent = props.command.sent
+    modes = (
+        VacuumModes.QUIET,
+        VacuumModes.BALANCED,
+        VacuumModes.TURBO,
+        VacuumModes.MAX,
+        VacuumModes.MAX_PLUS,
+        VacuumModes.GENTLE,
+    )
+
+    for mode in modes:
+        sent.clear()
+        result = await backend.set_fan_power(None, mode.value)
+        assert result["fan_power"] == mode.value
+        assert sent == [(RoborockCommand.SET_CUSTOM_MODE, [mode.code])]
+
+        sent.clear()
+        await backend.start_clean(None, str(mode.code), None)
+        assert sent[0] == (RoborockCommand.SET_CUSTOM_MODE, [mode.code])
+
+    sent.clear()
+    alias = await backend.set_fan_power(None, VacuumModes.OFF.value)
+    assert VacuumModes.OFF.code == VacuumModes.GENTLE.code
+    assert alias["fan_power"] == VacuumModes.GENTLE.value
+    assert sent == [(RoborockCommand.SET_CUSTOM_MODE, [VacuumModes.OFF.code])]
 
 
 async def test_bad_arguments_send_nothing(home) -> None:

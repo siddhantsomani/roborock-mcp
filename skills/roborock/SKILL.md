@@ -34,7 +34,7 @@ Confirm with the user before `start_clean`, `clean_rooms`, `empty_dustbin`, or `
 - `get_rooms` for names and segment ids. Pass those names or ids to `clean_rooms`. Repeat is 1–3.
 - `pause_clean`, `resume_clean`, `stop_clean`, and `return_to_dock` do not need an extra confirmation beyond the user asking for that action.
 - `find_me` plays a sound.
-- `set_fan_power` accepts quiet, balanced, turbo, or max.
+- `set_fan_power` accepts quiet, balanced, turbo, max, max_plus, or gentle (off is an alias of gentle), or a numeric code.
 - `set_mop_mode` accepts water intensity (off, low, medium, high) or a route (standard, deep, deep_plus, fast).
 - `get_consumables` and `get_clean_summary` are read-only.
 

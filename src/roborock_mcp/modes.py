@@ -6,16 +6,21 @@ from typing import TypeGuard
 
 from roborock_mcp.errors import RoborockMcpError
 
+# Suction codes copied from python-roborock VacuumModes
+# (roborock.data.v1.v1_clean_modes). That enum gives gentle and off the same
+# code, so off is accepted and reported as gentle. max_plus is a separate code.
+# tests/test_fan_modes.py fails if these numbers drift from the installed library.
+# The library stays out of this module so mock mode does not import it.
 FAN_MODES: dict[str, int] = {
     "quiet": 101,
     "balanced": 102,
     "turbo": 103,
     "max": 104,
-    "gentle": 105,
-    "off": 105,
     "max_plus": 108,
+    "gentle": 105,
 }
 FAN_ALIASES = {
+    "off": "gentle",
     "silent": "quiet",
     "silence": "quiet",
     "normal": "balanced",
@@ -23,14 +28,11 @@ FAN_ALIASES = {
     "high": "turbo",
     "power": "max",
 }
-FAN_CODE_NAMES = {
-    101: "quiet",
-    102: "balanced",
-    103: "turbo",
-    104: "max",
-    105: "gentle",
-    108: "max_plus",
-}
+FAN_CODE_NAMES = {code: name for name, code in FAN_MODES.items()}
+_PUBLIC_FAN_NAMES = list(FAN_MODES)
+FAN_POWER_LIST = (
+    ", ".join(_PUBLIC_FAN_NAMES[:-1]) + f", or {_PUBLIC_FAN_NAMES[-1]} (off is an alias of {FAN_ALIASES['off']})"
+)
 
 WATER_MODES: dict[str, int] = {
     "off": 200,
@@ -135,10 +137,10 @@ def parse_fan_power(value: str | int) -> tuple[str, int]:
             raise RoborockMcpError(f"Unknown fan power code {code}. Known codes: {known}.")
         return name, code
     if not isinstance(value, str) or not value.strip():
-        raise RoborockMcpError("Pass a fan power such as quiet, balanced, turbo, or max.")
+        raise RoborockMcpError(f"Pass a fan power: {FAN_POWER_LIST}, or a numeric code.")
     key = FAN_ALIASES.get(_key(value), _key(value))
     if key not in FAN_MODES:
-        raise RoborockMcpError(f"Unknown fan power '{value}'. Use one of: {', '.join(FAN_MODES)}.")
+        raise RoborockMcpError(f"Unknown fan power '{value}'. Use {FAN_POWER_LIST}, or a numeric code.")
     return key, FAN_MODES[key]
 
 

@@ -107,7 +107,8 @@ def register_tools(server: MCPServer) -> None:
     ) -> dict[str, Any]:
         """Start a full clean. Confirm with the user before calling this.
 
-        Optional fan_power: quiet, balanced, turbo, max, or a numeric code.
+        Optional fan_power: quiet, balanced, turbo, max, max_plus, or gentle (off is an alias of gentle).
+        A numeric code for one of those modes is also accepted.
         Optional mop_mode: off, low, medium, high, or a route such as standard or deep.
         device_id is optional when the account has exactly one vacuum.
         """
@@ -197,8 +198,10 @@ def register_tools(server: MCPServer) -> None:
 
     @_install(server)
     async def set_fan_power(fan_power: str | int, device_id: str | None = None) -> dict[str, Any]:
-        """Set fan power: quiet, balanced, turbo, max, gentle, off, or a numeric code.
+        """Set fan power: quiet, balanced, turbo, max, max_plus, or gentle (off is an alias of gentle).
 
+        A numeric code for one of those modes is also accepted.
+        off sends the same suction code as gentle and is reported as gentle.
         device_id is optional when the account has exactly one vacuum.
         """
         backend = await get_backend()
